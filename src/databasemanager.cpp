@@ -51,7 +51,7 @@ bool DatabaseManager::createTables()
     // 创建股票表
     QString createStockTable = "CREATE TABLE IF NOT EXISTS stock ("
                               "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                              "code TEXT NOT NULL, "
+                              "code TEXT NOT NULL UNIQUE, "
                               "name TEXT NOT NULL, "
                               "market TEXT, "
                               "sector TEXT, "
@@ -133,12 +133,20 @@ bool DatabaseManager::addStock(const StockInfo &stock)
         return false;
     }
 
-    QSqlQuery query;
-    query.prepare("INSERT INTO stock (code, name, industry, market) VALUES (?, ?, ?, ?)");
+    // 使用我们创建的数据库连接创建查询
+    QSqlQuery query(m_database);
+    // 获取带时区的当前时间
+    QDateTime currentDateTime = QDateTime::currentDateTime();
+    QString timeWithZone = currentDateTime.toString("yyyy-MM-dd HH:mm:ss") + " " + currentDateTime.timeZoneAbbreviation();
+
+    query.prepare("INSERT INTO stock (code, name, industry, market, sector, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?)");
     query.addBindValue(stock.code);
     query.addBindValue(stock.name);
     query.addBindValue(stock.industry);
     query.addBindValue(stock.market);
+    query.addBindValue(stock.concept); // 将concept值存入sector字段
+    query.addBindValue(timeWithZone);
+    query.addBindValue(timeWithZone);
 
     if (!query.exec()) {
         qCritical() << "添加股票失败:" << query.lastError().text();
@@ -154,14 +162,20 @@ bool DatabaseManager::updateStock(int id, const StockInfo &stock)
         return false;
     }
 
-    QSqlQuery query;
-    query.prepare("UPDATE stock SET code = ?, name = ?, industry = ?, concept = ?, market = ? WHERE id = ?");
+    // 使用我们创建的数据库连接创建查询
+    QSqlQuery query(m_database);
+    // 获取带时区的当前时间
+    QDateTime currentDateTime = QDateTime::currentDateTime();
+    QString timeWithZone = currentDateTime.toString("yyyy-MM-dd HH:mm:ss") + " " + currentDateTime.timeZoneAbbreviation();
+
+    query.prepare("UPDATE stock SET code = ?, name = ?, industry = ?, market = ?, sector = ?, update_time = ? WHERE id = ?");
     query.addBindValue(stock.code);
     query.addBindValue(stock.name);
     query.addBindValue(stock.industry);
-    query.addBindValue(stock.concept);
     query.addBindValue(stock.market);
+    query.addBindValue(stock.concept); // 将concept值存入sector字段
     query.addBindValue(id);
+    query.addBindValue(timeWithZone);
 
     if (!query.exec()) {
         qCritical() << "更新股票失败:" << query.lastError().text();
@@ -178,8 +192,8 @@ bool DatabaseManager::deleteStock(int id)
     }
 
     // 先删除相关的交易记录
-    QSqlQuery transactionQuery;
-    transactionQuery.prepare("DELETE FROM transaction WHERE stock_id = ?");
+    QSqlQuery transactionQuery(m_database);
+    transactionQuery.prepare("DELETE FROM `transaction` WHERE stock_id = ?");
     transactionQuery.addBindValue(id);
     if (!transactionQuery.exec()) {
         qCritical() << "删除股票相关交易记录失败:" << transactionQuery.lastError().text();
@@ -187,7 +201,7 @@ bool DatabaseManager::deleteStock(int id)
     }
 
     // 再删除股票
-    QSqlQuery stockQuery;
+    QSqlQuery stockQuery(m_database);
 
     stockQuery.prepare("DELETE FROM stock WHERE id = ?");
     stockQuery.addBindValue(id);
@@ -208,8 +222,8 @@ StockInfo DatabaseManager::getStockById(int id)
         return stock;
     }
 
-    QSqlQuery query;
-    query.prepare("SELECT id, code, name, industry, concept, market FROM stock WHERE id = ?");
+    QSqlQuery query(m_database);
+    query.prepare("SELECT id, code, name, industry, sector, market FROM stock WHERE id = ?");
     query.addBindValue(id);
 
     if (query.exec() && query.next()) {
@@ -217,7 +231,7 @@ StockInfo DatabaseManager::getStockById(int id)
         stock.code = query.value(1).toString();
         stock.name = query.value(2).toString();
         stock.industry = query.value(3).toString();
-        stock.concept = query.value(4).toString();
+        stock.concept = query.value(4).toString(); // 将sector值赋给concept
         stock.market = query.value(5).toString();
     }
 
@@ -232,8 +246,8 @@ QVector<StockInfo> DatabaseManager::getAllStocks()
         return stocks;
     }
 
-    QSqlQuery query("SELECT id, code, name, industry, concept, market FROM stock ORDER BY code ASC");
-    if (query.exec()) {
+    QSqlQuery query(m_database);
+    if (query.exec("SELECT id, code, name, industry, sector, market FROM stock ORDER BY code ASC")) {
         while (query.next()) {
         StockInfo stock;
         stock.id = query.value(0).toInt();
@@ -255,11 +269,13 @@ bool DatabaseManager::addTransaction(const TransactionInfo &transaction)
         return false;
     }
 
-    QSqlQuery query;
+    QSqlQuery query(m_database);
     query.prepare("INSERT INTO transaction (stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     query.addBindValue(transaction.stockId);
     query.addBindValue(transaction.tradeType);
-    query.addBindValue(transaction.tradeDate.toString("yyyy-MM-dd HH:mm:ss"));
+    // 添加时区信息到交易日期
+    QString tradeDateWithZone = transaction.tradeDate.toString("yyyy-MM-dd HH:mm:ss") + " " + transaction.tradeDate.timeZoneAbbreviation();
+    query.addBindValue(tradeDateWithZone);
     query.addBindValue(transaction.price);
     query.addBindValue(transaction.quantity);
     query.addBindValue(transaction.fee);
@@ -280,11 +296,13 @@ bool DatabaseManager::updateTransaction(int id, const TransactionInfo &transacti
         return false;
     }
 
-    QSqlQuery query;
+    QSqlQuery query(m_database);
     query.prepare("UPDATE transaction SET stock_id = ?, trade_type = ?, trade_date = ?, price = ?, quantity = ?, fee = ?, total_amount = ?, user_id = ? WHERE id = ?");
     query.addBindValue(transaction.stockId);
     query.addBindValue(transaction.tradeType);
-    query.addBindValue(transaction.tradeDate.toString("yyyy-MM-dd HH:mm:ss"));
+    // 添加时区信息到交易日期
+    QString tradeDateWithZone = transaction.tradeDate.toString("yyyy-MM-dd HH:mm:ss") + " " + transaction.tradeDate.timeZoneAbbreviation();
+    query.addBindValue(tradeDateWithZone);
     query.addBindValue(transaction.price);
     query.addBindValue(transaction.quantity);
     query.addBindValue(transaction.fee);
@@ -306,7 +324,7 @@ bool DatabaseManager::deleteTransaction(int id)
         return false;
     }
 
-    QSqlQuery query;
+    QSqlQuery query(m_database);
     query.prepare("DELETE FROM transaction WHERE id = ?");
     query.addBindValue(id);
 
@@ -327,7 +345,7 @@ TransactionInfo DatabaseManager::getTransactionById(int id)
         return transaction;
     }
 
-    QSqlQuery query;
+    QSqlQuery query(m_database);
     query.prepare("SELECT id, stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id FROM transaction WHERE id = ?");
     query.addBindValue(id);
 
@@ -354,8 +372,8 @@ QVector<TransactionInfo> DatabaseManager::getAllTransactions()
         return transactions;
     }
 
-    QSqlQuery query("SELECT id, stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id FROM transaction ORDER BY trade_date DESC");
-    if (query.exec()) {
+    QSqlQuery query(m_database);
+    if (query.exec("SELECT id, stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id FROM transaction ORDER BY trade_date DESC")) {
         while (query.next()) {
         TransactionInfo transaction;
         transaction.id = query.value(0).toInt();
@@ -382,7 +400,7 @@ QVector<TransactionInfo> DatabaseManager::getTransactionsByStockId(int stockId)
         return transactions;
     }
 
-    QSqlQuery query;
+    QSqlQuery query(m_database);
     query.prepare("SELECT id, stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id FROM transaction WHERE stock_id = ? ORDER BY trade_date DESC");
     query.addBindValue(stockId);
 
@@ -561,7 +579,7 @@ bool DatabaseManager::addUser(const QString &username, const QString &password, 
     QString passwordHash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Sha256).toHex());
     QString createTime = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
 
-    QSqlQuery query;
+    QSqlQuery query(m_database);
     query.prepare("INSERT INTO user (username, password, email, create_time) VALUES (?, ?, ?, ?)");
     query.addBindValue(username);
     query.addBindValue(passwordHash);
@@ -582,7 +600,7 @@ bool DatabaseManager::updateUser(int id, const QString &username, const QString 
         return false;
     }
 
-    QSqlQuery query;
+    QSqlQuery query(m_database);
 
     if (!password.isEmpty()) {
         // 加密密码
@@ -615,7 +633,7 @@ bool DatabaseManager::deleteUser(int id)
     }
 
     // 先删除相关的交易记录和备份记录
-    QSqlQuery transactionQuery;
+    QSqlQuery transactionQuery(m_database);
     transactionQuery.prepare("DELETE FROM transaction WHERE user_id = ?");
     transactionQuery.addBindValue(id);
     if (!transactionQuery.exec()) {
@@ -623,7 +641,7 @@ bool DatabaseManager::deleteUser(int id)
         return false;
     }
 
-    QSqlQuery backupQuery;
+    QSqlQuery backupQuery(m_database);
     backupQuery.prepare("DELETE FROM backup WHERE user_id = ?");
     backupQuery.addBindValue(id);
     if (!backupQuery.exec()) {
@@ -632,7 +650,7 @@ bool DatabaseManager::deleteUser(int id)
     }
 
     // 再删除用户
-    QSqlQuery userQuery;
+    QSqlQuery userQuery(m_database);
     userQuery.prepare("DELETE FROM user WHERE id = ?");
     userQuery.addBindValue(id);
     if (!userQuery.exec()) {
@@ -697,6 +715,18 @@ bool DatabaseManager::executeQuery(const QString &queryStr, const QVector<QVaria
 
 bool DatabaseManager::isDatabaseOpen() const
 {
-    return m_database.isOpen();
+    // 检查数据库是否打开且连接有效
+    if (!m_database.isOpen()) {
+        return false;
+    }
+
+    // 执行简单查询测试连接
+    QSqlQuery testQuery(m_database);
+    if (!testQuery.exec("SELECT 1")) {
+        qCritical() << "数据库连接无效:" << testQuery.lastError().text();
+        return false;
+    }
+
+    return true;
 }
 

@@ -298,9 +298,13 @@ void MainWindow::loadData()
 
 void MainWindow::onNewStock()
 {
-    StockDialog dialog(this);
+    StockDialog dialog(false, -1, this);
     if (dialog.exec() == QDialog::Accepted) {
-        m_stockManager->addStock(dialog.getStockInfo());
+        try {
+            m_stockManager->addStock(dialog.getStockInfo());
+        } catch (const std::exception &e) {
+            QMessageBox::warning(this, "添加失败", e.what());
+        }
     }
 }
 
@@ -316,11 +320,15 @@ void MainWindow::onEditStock()
     int id = m_stockTableView->model()->data(m_stockTableView->model()->index(row, 0)).toInt();
 
     StockInfo stock = m_stockManager->getStockById(id);
-    StockDialog dialog(this);
+    StockDialog dialog(true, id, this);
     dialog.setStockInfo(stock);
 
     if (dialog.exec() == QDialog::Accepted) {
-        m_stockManager->updateStock(id, dialog.getStockInfo());
+        try {
+            m_stockManager->updateStock(id, dialog.getStockInfo());
+        } catch (const std::exception &e) {
+            QMessageBox::warning(this, "编辑失败", e.what());
+        }
     }
 }
 

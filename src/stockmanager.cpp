@@ -29,11 +29,15 @@ bool StockManager::addStock(const StockInfo &stock)
     for (const StockInfo &existingStock : stocks) {
         if (existingStock.code == stock.code) {
             qWarning() << "股票代码已存在" << stock.code;
-            return false;
+            throw std::runtime_error(QString("股票代码 '%1' 已存在，请使用其他代码").arg(stock.code).toStdString());
         }
     }
 
-    return m_dbManager->addStock(stock);
+    bool result = m_dbManager->addStock(stock);
+    if (result) {
+        emit dataUpdated();
+    }
+    return result;
 }
 
 bool StockManager::updateStock(int id, const StockInfo &stock)
@@ -50,11 +54,15 @@ bool StockManager::updateStock(int id, const StockInfo &stock)
     for (const StockInfo &s : stocks) {
         if (s.code == stock.code && s.id != id) {
             qWarning() << "股票代码已被其他股票使用:" << stock.code;
-            return false;
+            throw std::runtime_error(QString("股票代码 '%1' 已被其他股票使用，请使用其他代码").arg(stock.code).toStdString());
         }
     }
 
-    return m_dbManager->updateStock(id, stock);
+    bool result = m_dbManager->updateStock(id, stock);
+    if (result) {
+        emit dataUpdated();
+    }
+    return result;
 }
 
 bool StockManager::deleteStock(int id)
@@ -74,7 +82,11 @@ bool StockManager::deleteStock(int id)
         qInfo() << "股票" << existingStock.name << "有" << transactions.size() << "条交易记录，删除股票将同时删除这些记录";
     }
 
-    return m_dbManager->deleteStock(id);
+    bool result = m_dbManager->deleteStock(id);
+    if (result) {
+        emit dataUpdated();
+    }
+    return result;
 }
 
 StockInfo StockManager::getStockById(int id)
@@ -90,7 +102,7 @@ QVector<StockInfo> StockManager::getAllStocks()
 QSqlTableModel* StockManager::getStockModel()
 {
     QSqlTableModel* model = new QSqlTableModel(this, m_dbManager->database());
-    model->setTable("stocks");
+    model->setTable("stock");
     model->setEditStrategy(QSqlTableModel::OnManualSubmit);
     model->select();
     return model;
