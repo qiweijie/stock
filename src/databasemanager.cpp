@@ -174,8 +174,8 @@ bool DatabaseManager::updateStock(int id, const StockInfo &stock)
     query.addBindValue(stock.industry);
     query.addBindValue(stock.market);
     query.addBindValue(stock.concept); // 将concept值存入sector字段
-    query.addBindValue(id);
     query.addBindValue(timeWithZone);
+    query.addBindValue(id);
 
     if (!query.exec()) {
         qCritical() << "更新股票失败:" << query.lastError().text();
