@@ -19,8 +19,8 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
         return false;
     }
 
-    QSqlQuery query;
-    query.prepare("INSERT INTO transactions (stock_id, transaction_type, transaction_date, price, quantity, fee, total_amount, notes) VALUES (:stockId, :type, :date, :price, :quantity, :fee, :totalAmount, :notes)");
+    QSqlQuery query(m_dbManager->database());
+    query.prepare("INSERT INTO `transaction` (stock_id, trade_type, trade_date, price, quantity, fee, total_amount) VALUES (:stockId, :type, :date, :price, :quantity, :fee, :totalAmount)");
     query.bindValue(":stockId", transaction.stockId);
     query.bindValue(":type", transaction.transactionType);
     query.bindValue(":date", transaction.transactionDate);
@@ -28,7 +28,6 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     query.bindValue(":quantity", transaction.quantity);
     query.bindValue(":fee", transaction.fee);
     query.bindValue(":totalAmount", transaction.totalAmount);
-    query.bindValue(":notes", transaction.notes);
 
     if (!query.exec()) {
         qWarning() << "Failed to add transaction:" << query.lastError().text();
@@ -39,8 +38,8 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     addedTransaction.id = query.lastInsertId().toInt();
 
     // 获取股票代码和名称
-    QSqlQuery stockQuery;
-    stockQuery.prepare("SELECT code, name FROM stocks WHERE id = :id");
+    QSqlQuery stockQuery(m_dbManager->database());
+    stockQuery.prepare("SELECT code, name FROM stock WHERE id = :id");
     stockQuery.bindValue(":id", transaction.stockId);
     if (stockQuery.exec() && stockQuery.next()) {
         addedTransaction.stockCode = stockQuery.value(0).toString();
@@ -48,6 +47,7 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     }
 
     emit transactionAdded(addedTransaction);
+    emit dataUpdated();
     return true;
 }
 
@@ -58,8 +58,8 @@ bool TransactionManager::updateTransaction(int id, const TransactionInfo &transa
         return false;
     }
 
-    QSqlQuery query;
-    query.prepare("UPDATE transactions SET stock_id = :stockId, transaction_type = :type, transaction_date = :date, price = :price, quantity = :quantity, fee = :fee, total_amount = :totalAmount, notes = :notes WHERE id = :id");
+    QSqlQuery query(m_dbManager->database());
+    query.prepare("UPDATE `transaction` SET stock_id = :stockId, trade_type = :type, trade_date = :date, price = :price, quantity = :quantity, fee = :fee, total_amount = :totalAmount WHERE id = :id");
     query.bindValue(":stockId", transactionInfo.stockId);
     query.bindValue(":type", transactionInfo.tradeType);
     query.bindValue(":date", transactionInfo.tradeDate);
@@ -67,7 +67,6 @@ bool TransactionManager::updateTransaction(int id, const TransactionInfo &transa
     query.bindValue(":quantity", transactionInfo.quantity);
     query.bindValue(":fee", transactionInfo.fee);
     query.bindValue(":totalAmount", transactionInfo.totalAmount);
-    query.bindValue(":notes", transactionInfo.notes);
     query.bindValue(":id", id);
 
     if (!query.exec()) {
@@ -88,8 +87,8 @@ bool TransactionManager::updateTransaction(int id, const TransactionInfo &transa
     transaction.notes = transactionInfo.notes;
 
     // Get stock code and name
-    QSqlQuery stockQuery;
-    stockQuery.prepare("SELECT code, name FROM stocks WHERE id = :id");
+    QSqlQuery stockQuery(m_dbManager->database());
+    stockQuery.prepare("SELECT code, name FROM stock WHERE id = :id");
     stockQuery.bindValue(":id", transactionInfo.stockId);
     if (stockQuery.exec() && stockQuery.next()) {
         transaction.stockCode = stockQuery.value(0).toString();
@@ -97,6 +96,7 @@ bool TransactionManager::updateTransaction(int id, const TransactionInfo &transa
     }
 
     emit transactionUpdated(transaction);
+    emit dataUpdated();
     return true;
 }
 
@@ -110,15 +110,15 @@ TransactionInfo TransactionManager::getTransactionById(int id)
         return transactionInfo;
     }
 
-    QSqlQuery query;
-    query.prepare("SELECT * FROM transactions WHERE id = :id");
+    QSqlQuery query(m_dbManager->database());
+    query.prepare("SELECT * FROM `transaction` WHERE id = :id");
     query.bindValue(":id", id);
 
     if (query.exec() && query.next()) {
         transactionInfo.id = query.value("id").toInt();
         transactionInfo.stockId = query.value("stock_id").toInt();
-        transactionInfo.tradeType = query.value("transaction_type").toString();
-        transactionInfo.tradeDate = query.value("transaction_date").toDateTime();
+        transactionInfo.tradeType = query.value("trade_type").toString();
+        transactionInfo.tradeDate = query.value("trade_date").toDateTime();
         transactionInfo.price = query.value("price").toDouble();
         transactionInfo.quantity = query.value("quantity").toInt();
         transactionInfo.fee = query.value("fee").toDouble();
@@ -139,8 +139,8 @@ bool TransactionManager::deleteTransaction(int transactionId)
         return false;
     }
 
-    QSqlQuery query;
-    query.prepare("DELETE FROM transactions WHERE id = :id");
+    QSqlQuery query(m_dbManager->database());
+    query.prepare("DELETE FROM `transaction` WHERE id = :id");
     query.bindValue(":id", transactionId);
 
     if (!query.exec()) {
@@ -149,13 +149,14 @@ bool TransactionManager::deleteTransaction(int transactionId)
     }
 
     emit transactionDeleted(transactionId);
+    emit dataUpdated();
     return true;
 }
 
 QSqlTableModel* TransactionManager::getTransactionModel()
 {
     QSqlTableModel* model = new QSqlTableModel(this, m_dbManager->database());
-    model->setTable("transactions");
+    model->setTable("transaction");
     model->setEditStrategy(QSqlTableModel::OnManualSubmit);
     model->select();
     return model;
@@ -170,7 +171,9 @@ QList<Transaction> TransactionManager::getAllTransactions()
         return transactions;
     }
 
-    QSqlQuery query("SELECT t.*, s.code, s.name FROM transactions t JOIN stocks s ON t.stock_id = s.id ORDER BY t.transaction_date DESC");
+    QSqlQuery query(m_dbManager->database());
+    query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
+    query.exec();
     while (query.next()) {
         transactions.append(mapQueryToTransaction(query));
     }
@@ -187,8 +190,8 @@ QList<Transaction> TransactionManager::getTransactionsByStockId(int stockId)
         return transactions;
     }
 
-    QSqlQuery query;
-    query.prepare("SELECT t.*, s.code, s.name FROM transactions t JOIN stocks s ON t.stock_id = s.id WHERE t.stock_id = :stockId ORDER BY t.transaction_date DESC");
+    QSqlQuery query(m_dbManager->database());
+    query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.stock_id = :stockId ORDER BY t.trade_date DESC");
     query.bindValue(":stockId", stockId);
 
     if (query.exec()) {

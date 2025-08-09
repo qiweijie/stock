@@ -42,11 +42,12 @@ private slots:
     void on_stockComboBox_currentIndexChanged(int index);
 
     // 交易类型变化事件
-    void on_tradeTypeComboBox_currentIndexChanged(const QString &arg1);
+    void on_tradeTypeComboBox_currentIndexChanged(int index);
 
     // 价格或数量变化事件
     void on_priceLineEdit_textChanged(const QString &arg1);
     void on_quantityLineEdit_textChanged(const QString &arg1);
+    void on_feeLineEdit_textChanged(const QString &arg1);
 
 private:
     Ui::TransactionDialog *ui;

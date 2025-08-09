@@ -383,8 +383,8 @@ void MainWindow::onEditTransaction()
     int id = m_transactionTableView->model()->data(m_transactionTableView->model()->index(row, 0)).toInt();
 
     TransactionInfo transaction = m_transactionManager->getTransactionById(id);
-    TransactionDialog dialog(this);
-    dialog.setStockList(m_stockManager->getAllStocks());
+    TransactionDialog dialog(true, id, this);  // 使用编辑模式
+    dialog.setStockManager(m_stockManager);
     dialog.setTransactionInfo(transaction);
 
     if (dialog.exec() == QDialog::Accepted) {
@@ -481,7 +481,52 @@ void MainWindow::onTransactionDataUpdated()
 {
     // 重新加载交易数据
     QSqlTableModel *transactionModel = m_transactionManager->getTransactionModel();
+    
+    // 设置列标题
+    transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
+    transactionModel->setHeaderData(1, Qt::Horizontal, "股票ID");
+    transactionModel->setHeaderData(2, Qt::Horizontal, "交易类型");
+    transactionModel->setHeaderData(3, Qt::Horizontal, "交易日期");
+    transactionModel->setHeaderData(4, Qt::Horizontal, "价格");
+    transactionModel->setHeaderData(5, Qt::Horizontal, "数量");
+    transactionModel->setHeaderData(6, Qt::Horizontal, "费用");
+    transactionModel->setHeaderData(7, Qt::Horizontal, "总金额");
+    
+    // 先设置模型
     m_transactionTableView->setModel(transactionModel);
+    
+    // 为日期列设置格式化显示
+    for (int row = 0; row < transactionModel->rowCount(); ++row) {
+        QModelIndex index = transactionModel->index(row, 3); // 交易日期列
+        QDateTime dateTime = transactionModel->data(index).toDateTime();
+        if (dateTime.isValid()) {
+            transactionModel->setData(index, dateTime.toString("yyyy-MM-dd HH:mm:ss"));
+        }
+    }
+    
+    // 格式化交易类型显示
+    for (int row = 0; row < transactionModel->rowCount(); ++row) {
+        QModelIndex index = transactionModel->index(row, 2); // 交易类型列
+        QString tradeType = transactionModel->data(index).toString();
+        // 确保交易类型正确显示
+        if (tradeType != "买入" && tradeType != "卖出") {
+            // 如果交易类型不是"买入"或"卖出"，尝试从数据库重新获取
+            QSqlQuery query(m_dbManager->database());
+            int transactionId = transactionModel->data(transactionModel->index(row, 0)).toInt();
+            query.prepare("SELECT trade_type FROM `transaction` WHERE id = :id");
+            query.bindValue(":id", transactionId);
+            if (query.exec() && query.next()) {
+                QString actualTradeType = query.value(0).toString();
+                transactionModel->setData(index, actualTradeType);
+            } else {
+                transactionModel->setData(index, "未知");
+            }
+        }
+    }
+    
+    // 优化显示
+    m_transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    
     m_statusLabel->setText("交易数据已更新");
 
     // 5秒后恢复状态栏

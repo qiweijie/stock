@@ -5,13 +5,15 @@
 #include <QFile>
 #include <QCryptographicHash>
 #include <QCoreApplication>
+#include <QStandardPaths>
 
 DatabaseManager::DatabaseManager(QObject *parent)
     : QObject(parent),
       m_connectionName("stock_trading_connection")
 {
-    // 设置数据库路径
-    m_databasePath = QCoreApplication::applicationDirPath() + "/stock_trading.db";
+    // 设置数据库路径到用户文档文件夹，确保有写入权限
+    m_databasePath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/stock_trading.db";
+    qDebug() << "数据库路径: " << m_databasePath;
 }
 
 DatabaseManager::~DatabaseManager()
@@ -19,23 +21,50 @@ DatabaseManager::~DatabaseManager()
     if (m_database.isOpen()) {
         m_database.close();
     }
-    // 移除数据库连接
-    QSqlDatabase::removeDatabase(m_connectionName);
+    // 安全移除数据库连接
+    if (QSqlDatabase::contains(m_connectionName)) {
+        QSqlDatabase::removeDatabase(m_connectionName);
+    }
 }
 
 bool DatabaseManager::initialize()
 {
+    // 检查连接是否已存在，如果存在则先移除
+    if (QSqlDatabase::contains(m_connectionName)) {
+        QSqlDatabase existingDb = QSqlDatabase::database(m_connectionName);
+        if (existingDb.isOpen()) {
+            existingDb.close();
+        }
+        QSqlDatabase::removeDatabase(m_connectionName);
+    }
+
+    // 显式设置Qt插件路径（针对Windows）
+    QString pluginPath = QCoreApplication::applicationDirPath() + "/plugins/sqldrivers";
+    QCoreApplication::addLibraryPath(pluginPath);
+    qDebug() << "设置插件路径: " << pluginPath;
+    qDebug() << "可用的Qt插件路径: " << QCoreApplication::libraryPaths();
+
+    // 检查SQLite驱动是否可用
+    if (!QSqlDatabase::isDriverAvailable("QSQLITE")) {
+        qCritical() << "SQLite驱动未加载!";
+        qCritical() << "可用的数据库驱动: " << QSqlDatabase::drivers();
+        return false;
+    }
+
     // 添加SQLite数据库驱动并使用唯一连接名
     m_database = QSqlDatabase::addDatabase("QSQLITE", m_connectionName);
-
     m_database.setDatabaseName(m_databasePath);
 
     // 打开数据库
     if (!m_database.open()) {
-
-        qCritical() << "无法打开数据库" << m_database.lastError().text();
+        qCritical() << "无法打开数据库: " << m_database.lastError().text();
+        qCritical() << "数据库路径: " << m_databasePath;
+        qCritical() << "可用的数据库驱动: " << QSqlDatabase::drivers();
         return false;
     }
+
+    qDebug() << "数据库已成功打开!";
+    qDebug() << "当前连接名称: " << m_connectionName;
 
     // 创建表
     if (!createTables()) {
