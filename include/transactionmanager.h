@@ -1,0 +1,78 @@
+#ifndef TRANSACTIONMANAGER_H
+#define TRANSACTIONMANAGER_H
+
+#include <QObject>
+#include <QList>
+#include <QSqlTableModel>
+#include "databasemanager.h"
+
+// 交易记录结构体
+struct Transaction {
+    int id;
+    int stockId;
+    QString stockCode;
+    QString stockName;
+    QString transactionType; // '买入' 或 '卖出'
+    QDateTime transactionDate;
+    double price;
+    int quantity;
+    double fee;
+    double totalAmount;
+    QString notes;
+};
+
+class TransactionManager : public QObject
+{
+    Q_OBJECT
+
+signals:
+    void dataUpdated();
+
+public:
+    explicit TransactionManager(DatabaseManager *dbManager, QObject *parent = nullptr);
+    ~TransactionManager();
+
+    // 添加交易记录
+    bool addTransaction(const Transaction &transaction);
+
+    // 更新交易记录
+    bool updateTransaction(int id, const TransactionInfo &transactionInfo);
+
+    // 删除交易记录
+    bool deleteTransaction(int transactionId);
+
+    // 根据ID获取交易记录
+    TransactionInfo getTransactionById(int id);
+
+    // 获取所有交易记录
+    QList<Transaction> getAllTransactions();
+
+    // 根据股票ID获取交易记录
+    QList<Transaction> getTransactionsByStockId(int stockId);
+
+    // 根据日期范围获取交易记录
+    QList<Transaction> getTransactionsByDateRange(const QDateTime &startDate, const QDateTime &endDate);
+
+    // 根据交易类型获取交易记录
+    QList<Transaction> getTransactionsByType(const QString &type);
+
+    // 获取交易数据模型
+    QSqlTableModel* getTransactionModel();
+
+    // 搜索交易记录
+    QList<Transaction> searchTransactions(const QString &keyword);
+
+private:
+    DatabaseManager *m_dbManager;
+
+    // 将查询结果转换为Transaction结构体
+    Transaction mapQueryToTransaction(const QSqlQuery &query);
+
+signals:
+    // 交易记录变化信号
+    void transactionAdded(const Transaction &transaction);
+    void transactionUpdated(const Transaction &transaction);
+    void transactionDeleted(int transactionId);
+};
+
+#endif // TRANSACTIONMANAGER_H
