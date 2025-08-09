@@ -13,6 +13,8 @@
 #include <QAction>
 #include <QStatusBar>
 #include <QLabel>
+#include <QChart>
+#include <QChartView>
 
 #include "stockmanager.h"
 #include "transactionmanager.h"
@@ -56,6 +58,8 @@ private:
     QWidget *m_statisticsWidget;
     QWidget *m_backupWidget;
     QWidget *m_userWidget;
+    QChart *m_chart;
+    QChartView *m_chartView;
 
     // 状态栏标签
     QLabel *m_statusLabel;
@@ -82,6 +86,9 @@ private slots:
 
     // 状态栏更新槽函数
     void updateDateTime();
+
+    // 统计图表更新
+    void updateStatisticsChart();
 };
 
 #endif // MAINWINDOW_H

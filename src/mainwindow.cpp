@@ -133,30 +133,10 @@ void MainWindow::initUI()
     QVBoxLayout *statisticsLayout = new QVBoxLayout(m_statisticsWidget);
 
     // 创建图表视图
-    QChart *chart = new QChart();
-    QChartView *chartView = new QChartView(chart);
-    chartView->setRenderHint(QPainter::Antialiasing);
-
-    // 创建柱状图
-    QBarSet *set = new QBarSet("股票盈亏");
-    *set << 1000 << 2000 << 1500 << -500 << 3000;
-
-    QBarSeries *series = new QBarSeries();
-    series->append(set);
-    chart->addSeries(series);
-
-    // 设置坐标轴
-    QStringList categories = {"股票A", "股票B", "股票C", "股票D", "股票E"};
-    QBarCategoryAxis *axisX = new QBarCategoryAxis();
-    axisX->append(categories);
-    chart->addAxis(axisX, Qt::AlignBottom);
-    series->attachAxis(axisX);
-
-    QValueAxis *axisY = new QValueAxis();
-    chart->addAxis(axisY, Qt::AlignLeft);
-    series->attachAxis(axisY);
-
-    statisticsLayout->addWidget(chartView);
+    m_chart = new QChart();
+    m_chartView = new QChartView(m_chart);
+    m_chartView->setRenderHint(QPainter::Antialiasing);
+    statisticsLayout->addWidget(m_chartView);
 
     // 统计按钮
     QPushButton *viewStatisticsBtn = new QPushButton("详细统计");
@@ -164,6 +144,9 @@ void MainWindow::initUI()
     statisticsLayout->addWidget(viewStatisticsBtn);
 
     m_tabWidget->addTab(m_statisticsWidget, "统计分析");
+
+    // 初始化统计图表数据
+    updateStatisticsChart();
 
     // 数据备份标签页
     m_backupWidget = new QWidget(this);
@@ -280,9 +263,72 @@ void MainWindow::initStatusBar()
 
 void MainWindow::initConnections()
 {
+    // 连接信号槽，当交易记录变化时更新统计图表
+    connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
+
     // 连接数据更新信号
     connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onStockDataUpdated);
     connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
+}
+
+void MainWindow::updateStatisticsChart()
+{
+    // 清除图表中现有的系列
+    m_chart->removeAllSeries();
+    // 安全移除坐标轴
+    if (m_chart->axisX())
+        m_chart->removeAxis(m_chart->axisX());
+    if (m_chart->axisY())
+        m_chart->removeAxis(m_chart->axisY());
+
+    // 检查数据库连接
+    if (!m_dbManager->isDatabaseOpen()) {
+        QMessageBox::warning(this, "数据库错误", "数据库连接已关闭");
+        return;
+    }
+
+    // 从统计管理器获取股票盈亏数据
+    StatisticsData statsData = m_statisticsManager->getStatisticsData();
+
+    // 创建柱状图
+    QBarSet *set = new QBarSet("股票盈亏");
+    QStringList categories;
+
+    // 填充数据
+    for (const auto &stockProfit : statsData.stockProfit) {
+        *set << stockProfit.second;
+        categories << stockProfit.first;
+    }
+
+    // 如果没有数据，显示提示信息
+    if (categories.isEmpty()) {
+        QChart *emptyChart = new QChart();
+        QGraphicsTextItem *textItem = new QGraphicsTextItem("没有可用的交易数据");
+        QFont font = textItem->font();
+        font.setPointSize(12);
+        textItem->setFont(font);
+        textItem->setPos(0, 0); // 会在图表中心显示
+        emptyChart->scene()->addItem(textItem);
+        m_chartView->setChart(emptyChart);
+        return;
+    }
+
+    QBarSeries *series = new QBarSeries();
+    series->append(set);
+    m_chart->addSeries(series);
+
+    // 设置坐标轴
+    QBarCategoryAxis *axisX = new QBarCategoryAxis();
+    axisX->append(categories);
+    m_chart->addAxis(axisX, Qt::AlignBottom);
+    series->attachAxis(axisX);
+
+    QValueAxis *axisY = new QValueAxis();
+    m_chart->addAxis(axisY, Qt::AlignLeft);
+    series->attachAxis(axisY);
+
+    // 设置图表标题
+    m_chart->setTitle("股票盈亏统计");
 }
 
 void MainWindow::loadData()

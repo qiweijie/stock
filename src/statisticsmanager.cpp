@@ -23,11 +23,12 @@ QList<MonthlyProfit> StatisticsManager::calculateMonthlyProfit()
     }
 
     // 获取所有交易记录并按月份分组
-    QSqlQuery query(
-        "SELECT strftime('%Y-%m', transaction_date) as month, "
-        "SUM(CASE WHEN transaction_type = '买入' THEN total_amount ELSE 0 END) as buy_amount, "
-        "SUM(CASE WHEN transaction_type = '卖出' THEN total_amount ELSE 0 END) as sell_amount "
-        "FROM transactions "
+    QSqlQuery query(m_dbManager->database());
+    query.exec(
+        "SELECT strftime('%Y-%m', trade_date) as month, "
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as buy_amount, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as sell_amount "
+        "FROM `transaction` "
         "GROUP BY month "
         "ORDER BY month DESC"
     );
@@ -55,16 +56,14 @@ double StatisticsManager::calculateAnnualProfit(int year)
 
     QString yearStr = QString::number(year);
 
-    QSqlQuery query(
+    QSqlQuery query(m_dbManager->database());
+    if (query.exec(
         QString("SELECT "
-        "SUM(CASE WHEN transaction_type = '买入' THEN total_amount ELSE 0 END) as buy_amount, "
-        "SUM(CASE WHEN transaction_type = '卖出' THEN total_amount ELSE 0 END) as sell_amount "
-        "FROM transactions "
-        "WHERE transaction_date LIKE '%1%'")
-        .arg(yearStr)
-    );
-
-    if (query.exec() && query.next()) {
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as buy_amount, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as sell_amount "
+        "FROM `transaction` "
+        "WHERE trade_date LIKE '%1%'").arg(yearStr)
+    ) && query.next()) {
         double buyAmount = query.value("buy_amount").toDouble();
         double sellAmount = query.value("sell_amount").toDouble();
         return sellAmount - buyAmount;
@@ -82,9 +81,10 @@ QList<StockActivity> StatisticsManager::getStockActivity()
         return result;
     }
 
-    QSqlQuery query(
-        "SELECT s.code, s.name, COUNT(t.id) as count, SUM(t.total_amount) as total_amount "
-        "FROM transactions t JOIN stocks s ON t.stock_id = s.id "
+    QSqlQuery query(m_dbManager->database());
+    query.exec(
+        "SELECT s.code, s.name, COUNT(t.id) as count, SUM(t.price * t.quantity) as total_amount "
+        "FROM `transaction` t JOIN stock s ON t.stock_id = s.id "
         "GROUP BY t.stock_id "
         "ORDER BY count DESC"
     );
@@ -112,10 +112,11 @@ QMap<int, int> StatisticsManager::getStockHoldings()
     }
 
     // 计算每个股票的净持仓
-    QSqlQuery query(
+    QSqlQuery query(m_dbManager->database());
+    query.exec(
         "SELECT stock_id, "
-        "SUM(CASE WHEN transaction_type = '买入' THEN quantity ELSE -quantity END) as holding "
-        "FROM transactions "
+        "SUM(CASE WHEN trade_type = '买入' THEN quantity ELSE -quantity END) as holding "
+        "FROM `transaction` "
         "GROUP BY stock_id "
         "HAVING holding > 0"
     );
@@ -137,14 +138,13 @@ double StatisticsManager::calculateTotalProfitRate()
     }
 
     // 计算总买入金额和总卖出金额
-    QSqlQuery query(
+    QSqlQuery query(m_dbManager->database());
+    if (query.exec(
         "SELECT "
-        "SUM(CASE WHEN transaction_type = '买入' THEN total_amount ELSE 0 END) as total_buy, "
-        "SUM(CASE WHEN transaction_type = '卖出' THEN total_amount ELSE 0 END) as total_sell "
-        "FROM transactions"
-    );
-
-    if (query.exec() && query.next()) {
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as total_buy, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as total_sell "
+        "FROM `transaction`"
+    ) && query.next()) {
         double totalBuy = query.value("total_buy").toDouble();
         double totalSell = query.value("total_sell").toDouble();
 
@@ -166,12 +166,12 @@ double StatisticsManager::calculateStockProfitRate(int stockId)
     }
 
     // 计算特定股票的总买入金额和总卖出金额
-    QSqlQuery query;
+    QSqlQuery query(m_dbManager->database());
     query.prepare(
         "SELECT "
-        "SUM(CASE WHEN transaction_type = '买入' THEN total_amount ELSE 0 END) as total_buy, "
-        "SUM(CASE WHEN transaction_type = '卖出' THEN total_amount ELSE 0 END) as total_sell "
-        "FROM transactions "
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as total_buy, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as total_sell "
+        "FROM `transaction` "
         "WHERE stock_id = :stockId"
     );
     query.bindValue(":stockId", stockId);
@@ -200,22 +200,21 @@ StatisticsData StatisticsManager::getStatisticsData()
     }
 
     // 计算总盈亏
-    QSqlQuery profitQuery(
+    QSqlQuery profitQuery(m_dbManager->database());
+    if (profitQuery.exec(
         "SELECT "
-        "SUM(CASE WHEN transaction_type = '买入' THEN total_amount ELSE 0 END) as total_buy, "
-        "SUM(CASE WHEN transaction_type = '卖出' THEN total_amount ELSE 0 END) as total_sell "
-        "FROM transactions"
-    );
-
-    if (profitQuery.exec() && profitQuery.next()) {
+        "SUM(CASE WHEN trade_type = '买入' THEN total_amount ELSE 0 END) as total_buy, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN total_amount ELSE 0 END) as total_sell "
+        "FROM `transaction`"
+    ) && profitQuery.next()) {
         double totalBuy = profitQuery.value("total_buy").toDouble();
         double totalSell = profitQuery.value("total_sell").toDouble();
         data.totalProfit = totalSell - totalBuy;
     }
 
     // 计算总交易次数
-    QSqlQuery countQuery("SELECT COUNT(*) as total FROM transactions");
-    if (countQuery.exec() && countQuery.next()) {
+    QSqlQuery countQuery(m_dbManager->database());
+    if (countQuery.exec("SELECT COUNT(*) as total FROM `transaction`") && countQuery.next()) {
         data.totalTrades = countQuery.value("total").toInt();
     }
 
@@ -225,16 +224,16 @@ StatisticsData StatisticsManager::getStatisticsData()
     }
 
     // 计算胜率
-    QSqlQuery winQuery;
+    QSqlQuery winQuery(m_dbManager->database());
     winQuery.prepare(
         "SELECT COUNT(*) as winning_trades "
         "FROM ("
-        "    SELECT t1.stock_id, t1.transaction_date, t1.price as buy_price, "
-        "           (SELECT MIN(t2.price) FROM transactions t2 "
-        "            WHERE t2.stock_id = t1.stock_id AND t2.transaction_date > t1.transaction_date "
-        "            AND t2.transaction_type = '卖出') as sell_price "
-        "    FROM transactions t1 "
-        "    WHERE t1.transaction_type = '买入'"
+        "    SELECT t1.stock_id, t1.trade_date, t1.price as buy_price, "
+        "           (SELECT MIN(t2.price) FROM `transaction` t2 "
+        "            WHERE t2.stock_id = t1.stock_id AND t2.trade_date > t1.trade_date "
+        "            AND t2.trade_type = '卖出') as sell_price "
+        "    FROM `transaction` t1 "
+        "    WHERE t1.trade_type = '买入'"
         ") as trades "
         "WHERE sell_price > buy_price"
     );
@@ -247,12 +246,12 @@ StatisticsData StatisticsManager::getStatisticsData()
     }
 
     // 计算各股票盈亏
-    QSqlQuery stockProfitQuery;
+    QSqlQuery stockProfitQuery(m_dbManager->database());
     stockProfitQuery.prepare(
         "SELECT s.code, "
-        "       SUM(CASE WHEN t.transaction_type = '买入' THEN -t.total_amount ELSE t.total_amount END) as profit "
-        "FROM transactions t "
-        "JOIN stocks s ON t.stock_id = s.id "
+        "       SUM(CASE WHEN t.trade_type = '买入' THEN -t.total_amount ELSE t.total_amount END) as profit "
+        "FROM `transaction` t "
+        "JOIN stock s ON t.stock_id = s.id "
         "GROUP BY t.stock_id"
     );
 
