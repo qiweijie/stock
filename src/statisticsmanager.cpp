@@ -79,7 +79,6 @@ StatisticsManager::ManagerStatisticsData StatisticsManager::getStatisticsData()
          FROM `transaction` t \
          JOIN stock s ON t.stock_id = s.id \
          GROUP BY t.stock_id \
-         HAVING profit <> 0 \
          ORDER BY profit DESC"
     );
 

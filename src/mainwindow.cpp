@@ -287,9 +287,13 @@ void MainWindow::initConnections()
 {
     // 连接信号槽，当交易记录变化时更新统计图表
     connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
+    // 股票数据更新时也更新统计图表
+    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
 
     // 连接数据更新信号
     connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onStockDataUpdated);
+    // 股票数据更新时也更新交易记录
+    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
     connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
 }
 
@@ -643,6 +647,9 @@ void MainWindow::onTransactionDataUpdated()
 {
     // 重新加载交易数据
     QSqlTableModel *transactionModel = m_transactionManager->getTransactionModel();
+    
+    // 更新统计图表
+    updateStatisticsChart();
     
     // 设置列标题
     transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
