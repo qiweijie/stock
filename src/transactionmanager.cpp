@@ -209,12 +209,13 @@ bool TransactionManager::deleteTransaction(int transactionId)
     return true;
 }
 
-QSqlTableModel* TransactionManager::getTransactionModel()
+QSqlQueryModel* TransactionManager::getTransactionModel()
 {
-    QSqlTableModel* model = new QSqlTableModel(this, m_dbManager->database());
-    model->setTable("transaction");
-    model->setEditStrategy(QSqlTableModel::OnManualSubmit);
-    model->select();
+    QSqlQueryModel* model = new QSqlQueryModel(this);
+    QSqlQuery query(m_dbManager->database());
+    query.prepare("SELECT t.id, s.code, s.name, t.trade_type, t.trade_date, t.price, t.quantity, t.fee, t.total_amount FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
+    query.exec();
+    model->setQuery(query);
     return model;
 }
 

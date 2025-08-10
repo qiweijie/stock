@@ -447,8 +447,19 @@ void MainWindow::loadData()
     }
 
     // 加载交易数据
-    QSqlTableModel *transactionModel = m_transactionManager->getTransactionModel();
+    QSqlQueryModel *transactionModel = m_transactionManager->getTransactionModel();
     m_transactionTableView->setModel(transactionModel);
+
+    // 设置列标题
+    transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
+    transactionModel->setHeaderData(1, Qt::Horizontal, "股票代码");
+    transactionModel->setHeaderData(2, Qt::Horizontal, "股票名称");
+    transactionModel->setHeaderData(3, Qt::Horizontal, "交易类型");
+    transactionModel->setHeaderData(4, Qt::Horizontal, "交易日期");
+    transactionModel->setHeaderData(5, Qt::Horizontal, "价格");
+    transactionModel->setHeaderData(6, Qt::Horizontal, "数量");
+    transactionModel->setHeaderData(7, Qt::Horizontal, "费用");
+    transactionModel->setHeaderData(8, Qt::Horizontal, "总金额");
 
     // 调整交易表格列宽
     for (int i = 0; i < transactionModel->columnCount(); ++i) {
@@ -661,27 +672,28 @@ void MainWindow::onStockDataUpdated()
 void MainWindow::onTransactionDataUpdated()
 {
     // 重新加载交易数据
-    QSqlTableModel *transactionModel = m_transactionManager->getTransactionModel();
+    QSqlQueryModel *transactionModel = m_transactionManager->getTransactionModel();
     
     // 更新统计图表
     updateStatisticsChart();
     
-    // 设置列标题
-    transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
-    transactionModel->setHeaderData(1, Qt::Horizontal, "股票ID");
-    transactionModel->setHeaderData(2, Qt::Horizontal, "交易类型");
-    transactionModel->setHeaderData(3, Qt::Horizontal, "交易日期");
-    transactionModel->setHeaderData(4, Qt::Horizontal, "价格");
-    transactionModel->setHeaderData(5, Qt::Horizontal, "数量");
-    transactionModel->setHeaderData(6, Qt::Horizontal, "费用");
-    transactionModel->setHeaderData(7, Qt::Horizontal, "总金额");
-    
     // 先设置模型
     m_transactionTableView->setModel(transactionModel);
     
+    // 设置列标题
+    transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
+    transactionModel->setHeaderData(1, Qt::Horizontal, "股票代码");
+    transactionModel->setHeaderData(2, Qt::Horizontal, "股票名称");
+    transactionModel->setHeaderData(3, Qt::Horizontal, "交易类型");
+    transactionModel->setHeaderData(4, Qt::Horizontal, "交易日期");
+    transactionModel->setHeaderData(5, Qt::Horizontal, "价格");
+    transactionModel->setHeaderData(6, Qt::Horizontal, "数量");
+    transactionModel->setHeaderData(7, Qt::Horizontal, "费用");
+    transactionModel->setHeaderData(8, Qt::Horizontal, "总金额");
+    
     // 为日期列设置格式化显示
     for (int row = 0; row < transactionModel->rowCount(); ++row) {
-        QModelIndex index = transactionModel->index(row, 3); // 交易日期列
+        QModelIndex index = transactionModel->index(row, 4); // 交易日期列
         QDateTime dateTime = transactionModel->data(index).toDateTime();
         if (dateTime.isValid()) {
             transactionModel->setData(index, dateTime.toString("yyyy-MM-dd HH:mm:ss"));
@@ -690,7 +702,7 @@ void MainWindow::onTransactionDataUpdated()
     
     // 格式化交易类型显示
     for (int row = 0; row < transactionModel->rowCount(); ++row) {
-        QModelIndex index = transactionModel->index(row, 2); // 交易类型列
+        QModelIndex index = transactionModel->index(row, 3); // 交易类型列
         QString tradeType = transactionModel->data(index).toString();
         // 确保交易类型正确显示
         if (tradeType != "买入" && tradeType != "卖出") {

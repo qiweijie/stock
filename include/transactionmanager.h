@@ -60,7 +60,7 @@ public:
     QList<Transaction> getTransactionsByType(const QString &type);
 
     // 获取交易数据模型
-    QSqlTableModel* getTransactionModel();
+    QSqlQueryModel* getTransactionModel();
 
     // 搜索交易记录
     QList<Transaction> searchTransactions(const QString &keyword);
