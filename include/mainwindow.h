@@ -60,6 +60,7 @@ private:
     QWidget *m_userWidget;
     QChart *m_chart;
     QChartView *m_chartView;
+    QGraphicsTextItem *m_noDataTextItem; // 临时存储无数据提示文本
 
     // 状态栏标签
     QLabel *m_statusLabel;
@@ -89,6 +90,9 @@ private slots:
 
     // 统计图表更新
     void updateStatisticsChart();
+
+    // 事件过滤器
+    bool eventFilter(QObject *watched, QEvent *event) override;
 };
 
 #endif // MAINWINDOW_H

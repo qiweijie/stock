@@ -387,7 +387,8 @@ TransactionInfo DatabaseManager::getTransactionById(int id)
         transaction.quantity = query.value(5).toInt();
         transaction.fee = query.value(6).toDouble();
         transaction.totalAmount = query.value(7).toDouble();
-        transaction.userId = query.value(8).toInt();
+        // transaction表中没有user_id列，设置为默认值-1
+        transaction.userId = -1;
     }
 
     return transaction;
@@ -413,7 +414,8 @@ QVector<TransactionInfo> DatabaseManager::getAllTransactions()
         transaction.quantity = query.value(5).toInt();
         transaction.fee = query.value(6).toDouble();
         transaction.totalAmount = query.value(7).toDouble();
-        transaction.userId = query.value(8).toInt();
+        // transaction表中没有user_id列，设置为默认值-1
+        transaction.userId = -1;
         transactions.append(transaction);
     }
     }
@@ -425,16 +427,75 @@ QVector<TransactionInfo> DatabaseManager::getTransactionsByStockId(int stockId)
 {
     QVector<TransactionInfo> transactions;
 
+    // 确保数据库连接有效
     if (!isDatabaseOpen()) {
+        qDebug() << "数据库未打开，无法获取交易记录";
+        // 尝试重新打开数据库
+        if (!initialize()) {
+            qCritical() << "无法重新打开数据库: " << m_database.lastError().text();
+            qCritical() << "数据库路径: " << m_databasePath;
+            qCritical() << "可用的数据库驱动: " << QSqlDatabase::drivers();
+            return transactions;
+        }
+        // 再次检查连接
+        if (!isDatabaseOpen()) {
+            qCritical() << "初始化后数据库仍未打开";
+            qCritical() << "数据库错误: " << m_database.lastError().text();
+            return transactions;
+        } else {
+            qDebug() << "初始化后数据库已成功打开";
+            qDebug() << "数据库连接名称: " << m_connectionName;
+            qDebug() << "数据库驱动: " << m_database.driverName();
+        }
+    } else {
+        qDebug() << "数据库已打开，连接名称: " << m_connectionName;
+        qDebug() << "数据库驱动: " << m_database.driverName();
+    }
+
+    // 验证数据库连接状态
+    QSqlQuery testQuery(m_database);
+    if (testQuery.exec("SELECT 1")) {
+        qDebug() << "数据库连接测试成功";
+    } else {
+        qDebug() << "数据库连接测试失败: " << testQuery.lastError().text();
+        // 尝试重新连接
+        if (!initialize()) {
+            qCritical() << "无法重新连接数据库";
+            return transactions;
+        }
+    }
+
+    // 定义查询SQL语句
+    // 使用反引号包裹表名，因为transaction是SQLite保留关键字
+    // 移除user_id列，因为transaction表中没有这个列
+    QString sql = "SELECT id, stock_id, trade_type, trade_date, price, quantity, fee, total_amount FROM `transaction` WHERE stock_id = :stockId ORDER BY trade_date DESC";
+
+    // 简化查询对象创建逻辑
+    QSqlQuery query(m_database);
+    query.setForwardOnly(true);
+
+    // 准备查询语句
+    if (!query.prepare(sql)) {
+        qDebug() << "准备查询失败: " << query.lastError().text();
         return transactions;
     }
 
-    QSqlQuery query(m_database);
-    query.prepare("SELECT id, stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id FROM transaction WHERE stock_id = ? ORDER BY trade_date DESC");
-    query.addBindValue(stockId);
+    // 绑定参数
+    query.bindValue(":stockId", stockId);
+    qDebug() << "执行查询: " << query.lastQuery() << "，参数: " << stockId;
 
-    if (query.exec()) {
-        while (query.next()) {
+    // 执行查询
+    if (!query.exec()) {
+        qDebug() << "查询失败: " << query.lastError().text();
+        // 尝试重新执行查询
+        if (!query.exec()) {
+            qCritical() << "重新执行查询仍失败";
+            return transactions;
+        }
+    }
+
+    qDebug() << "查询成功，结果数量: " << query.size();
+    while (query.next()) {
         TransactionInfo transaction;
         transaction.id = query.value(0).toInt();
         transaction.stockId = query.value(1).toInt();
@@ -444,11 +505,13 @@ QVector<TransactionInfo> DatabaseManager::getTransactionsByStockId(int stockId)
         transaction.quantity = query.value(5).toInt();
         transaction.fee = query.value(6).toDouble();
         transaction.totalAmount = query.value(7).toDouble();
-        transaction.userId = query.value(8).toInt();
+        // transaction表中没有user_id列，设置为默认值-1
+        transaction.userId = -1;
         transactions.append(transaction);
-    }
+        qDebug() << "找到交易记录: ID=" << transaction.id << ", 类型=" << transaction.tradeType;
     }
 
+    qDebug() << "返回交易记录数量: " << transactions.size();
     return transactions;
 }
 
@@ -470,9 +533,19 @@ StatisticsData DatabaseManager::getStatisticsData()
     // 计算每只股票的盈亏
     for (const StockInfo &stock : stocks) {
         QVector<TransactionInfo> transactions = getTransactionsByStockId(stock.id);
-        if (transactions.isEmpty()) {
-            continue;
+    qDebug() << "股票ID: " << stock.id << " 交易记录数量: " << transactions.size();
+    // 添加额外调试信息
+    if (transactions.isEmpty()) {
+        qDebug() << "警告: 未找到股票ID=" << stock.id << "的交易记录";
+        // 检查股票是否存在
+        StockInfo retrievedStock = getStockById(stock.id);
+        if (retrievedStock.id == -1) {
+            qDebug() << "错误: 股票ID=" << stock.id << "不存在";
+        } else {
+            qDebug() << "股票存在: 代码=" << retrievedStock.code << ", 名称=" << retrievedStock.name;
         }
+        continue;
+    }
 
         // 计算持仓数量和成本
         int holdingQuantity = 0;

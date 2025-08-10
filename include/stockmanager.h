@@ -6,6 +6,7 @@
 #include <QString>
 #include <QDateTime>
 #include <QSqlTableModel>
+#include <QStandardItemModel>
 #include "databasemanager.h"
 
 class StockManager : public QObject
@@ -28,7 +29,7 @@ public:
     QVector<StockInfo> searchStocks(const QString &keyword);
 
     // 获取股票数据模型
-    QSqlTableModel* getStockModel();
+    QStandardItemModel* getStockModel();
 
     // 交易记录管理功能
     bool addTransaction(const TransactionInfo &transaction);
@@ -61,6 +62,7 @@ public:
 
 private:
     DatabaseManager *m_dbManager;
+    void calculateAndSetHoldingInfo(QStandardItemModel* model, int row, int stockId);
 };
 
 #endif // STOCKMANAGER_H

@@ -11,6 +11,7 @@
 #include <QHeaderView>
 #include <QSqlTableModel>
 #include <QSqlQueryModel>
+#include <QStandardItemModel>
 #include <QChartView>
 #include <QBarSeries>
 #include <QBarSet>
@@ -19,7 +20,8 @@
 #include <QChart>
 
 MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent)
+    : QMainWindow(parent),
+      m_noDataTextItem(nullptr)
 {
     // 初始化数据库管理器
     m_dbManager = new DatabaseManager();
@@ -49,8 +51,28 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1024, 768);
 }
 
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_chart && m_noDataTextItem && m_chart->scene()) {
+        // 确保文本项存在且没有被添加过
+        if (m_noDataTextItem && !m_chart->scene()->items().contains(m_noDataTextItem)) {
+            // 添加文本项并居中
+            m_noDataTextItem->setPos(m_chart->scene()->sceneRect().center() - m_noDataTextItem->boundingRect().center());
+            m_chart->scene()->addItem(m_noDataTextItem);
+        }
+        m_chart->removeEventFilter(this); // 完成后移除事件过滤器
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
 MainWindow::~MainWindow()
 {
+    // 清理图表资源
+    delete m_chartView;
+    delete m_chart;
+    delete m_noDataTextItem; // 清理无数据提示文本
+    
+    // 清理其他管理器
     delete m_stockManager;
     delete m_transactionManager;
     delete m_statisticsManager;
@@ -273,13 +295,23 @@ void MainWindow::initConnections()
 
 void MainWindow::updateStatisticsChart()
 {
-    // 清除图表中现有的系列
-    m_chart->removeAllSeries();
-    // 安全移除坐标轴
-    if (m_chart->axisX())
-        m_chart->removeAxis(m_chart->axisX());
-    if (m_chart->axisY())
-        m_chart->removeAxis(m_chart->axisY());
+    // 清除旧图表数据并释放内存
+    while (!m_chart->series().isEmpty()) {
+        QAbstractSeries *series = m_chart->series().takeFirst();
+        m_chart->removeSeries(series);
+        delete series;
+    }
+    // 安全移除坐标轴并释放内存
+    if (m_chart->axisX()) {
+        QAbstractAxis *axisX = m_chart->axisX();
+        m_chart->removeAxis(axisX);
+        delete axisX;
+    }
+    if (m_chart->axisY()) {
+        QAbstractAxis *axisY = m_chart->axisY();
+        m_chart->removeAxis(axisY);
+        delete axisY;
+    }
 
     // 检查数据库连接
     if (!m_dbManager->isDatabaseOpen()) {
@@ -288,36 +320,104 @@ void MainWindow::updateStatisticsChart()
     }
 
     // 从统计管理器获取股票盈亏数据
-    StatisticsData statsData = m_statisticsManager->getStatisticsData();
+    StatisticsManager::ManagerStatisticsData statsData = m_statisticsManager->getStatisticsData();
 
     // 创建柱状图
     QBarSet *set = new QBarSet("股票盈亏");
     QStringList categories;
+    bool hasData = false;
 
     // 填充数据
-    for (const auto &stockProfit : statsData.stockProfit) {
-        *set << stockProfit.second;
-        categories << stockProfit.first;
+    if (!statsData.stockProfit.isEmpty()) {
+        for (const auto &stockProfit : statsData.stockProfit) {
+            *set << stockProfit.second;
+            categories << stockProfit.first;
+            hasData = true;
+        }
     }
 
     // 如果没有数据，显示提示信息
-    if (categories.isEmpty()) {
-        QChart *emptyChart = new QChart();
-        QGraphicsTextItem *textItem = new QGraphicsTextItem("没有可用的交易数据");
-        QFont font = textItem->font();
-        font.setPointSize(12);
-        textItem->setFont(font);
-        textItem->setPos(0, 0); // 会在图表中心显示
-        emptyChart->scene()->addItem(textItem);
-        m_chartView->setChart(emptyChart);
+    if (!hasData) {
+        delete set; // 释放内存
+        
+        // 清理现有图表资源
+        while (!m_chart->series().isEmpty()) {
+            QAbstractSeries *series = m_chart->series().takeFirst();
+            m_chart->removeSeries(series);
+            delete series;
+        }
+        if (m_chart->axisX()) {
+            QAbstractAxis *axisX = m_chart->axisX();
+            m_chart->removeAxis(axisX);
+            delete axisX;
+        }
+        if (m_chart->axisY()) {
+            QAbstractAxis *axisY = m_chart->axisY();
+            m_chart->removeAxis(axisY);
+            delete axisY;
+        }
+
+        // 确保m_chart有效
+        if (!m_chart) {
+            qWarning() << "警告: m_chart为空，无法更新统计图表";
+            return;
+        }
+
+        // 清理现有的无数据提示文本
+        if (m_noDataTextItem) {
+            if (m_chart->scene() && m_chart->scene()->items().contains(m_noDataTextItem)) {
+                m_chart->scene()->removeItem(m_noDataTextItem);
+            }
+            delete m_noDataTextItem;
+            m_noDataTextItem = nullptr;
+        }
+        m_chart->setTitle("股票盈亏统计");
         return;
     }
 
     QBarSeries *series = new QBarSeries();
     series->append(set);
-    m_chart->addSeries(series);
+    
+    // 检查series是否有效且包含数据
+    if (series->count() > 0 && set->count() > 0) {
+        m_chart->addSeries(series);
+    } else {
+        delete series;
+        delete set;
+        qWarning() << "警告: 图表数据无效，未添加到图表";
+
+        // 创建无数据提示文本
+        m_noDataTextItem = new QGraphicsTextItem("没有可用的交易数据");
+        if (!m_noDataTextItem) {
+            qWarning() << "警告: 无法创建无数据提示文本";
+            return;
+        }
+
+        QFont font = m_noDataTextItem->font();
+        font.setPointSize(12);
+        m_noDataTextItem->setFont(font);
+        m_noDataTextItem->setData(0, QVariant::fromValue(true)); // 标记为特殊项
+
+        // 如果scene已存在，直接添加文本项
+        if (m_chart->scene()) {
+            // 添加文本项并居中
+            m_noDataTextItem->setPos(m_chart->scene()->sceneRect().center() - m_noDataTextItem->boundingRect().center());
+            m_chart->scene()->addItem(m_noDataTextItem);
+        } else {
+            // 如果scene不存在，安装事件过滤器等待scene创建
+            m_chart->installEventFilter(this);
+        }
+        return;
+    }
 
     // 设置坐标轴
+    if (categories.isEmpty()) {
+        qWarning() << "警告: 分类数据为空，无法设置X轴";        
+        delete series;
+        delete set;
+        return;
+    }
+
     QBarCategoryAxis *axisX = new QBarCategoryAxis();
     axisX->append(categories);
     m_chart->addAxis(axisX, Qt::AlignBottom);
@@ -334,12 +434,22 @@ void MainWindow::updateStatisticsChart()
 void MainWindow::loadData()
 {
     // 加载股票数据
-    QSqlTableModel *stockModel = m_stockManager->getStockModel();
+    QStandardItemModel *stockModel = m_stockManager->getStockModel();
     m_stockTableView->setModel(stockModel);
+
+    // 调整股票表格列宽，确保所有列都能显示
+    for (int i = 0; i < stockModel->columnCount(); ++i) {
+        m_stockTableView->resizeColumnToContents(i);
+    }
 
     // 加载交易数据
     QSqlTableModel *transactionModel = m_transactionManager->getTransactionModel();
     m_transactionTableView->setModel(transactionModel);
+
+    // 调整交易表格列宽
+    for (int i = 0; i < transactionModel->columnCount(); ++i) {
+        m_transactionTableView->resizeColumnToContents(i);
+    }
 }
 
 void MainWindow::onNewStock()
@@ -458,8 +568,8 @@ void MainWindow::onDeleteTransaction()
 void MainWindow::onViewStatistics()
 {
     StatisticsDialog dialog(this);
-    // 使用toVariant()方法将StatisticsData转换为QVariant
-    StatisticsData statsData = m_statisticsManager->getStatisticsData();
+    // 使用toVariant()方法将ManagerStatisticsData转换为QVariant
+    StatisticsManager::ManagerStatisticsData statsData = m_statisticsManager->getStatisticsData();
     dialog.setStatisticsData(statsData.toVariant());
     dialog.exec();
 }
@@ -513,8 +623,14 @@ void MainWindow::onAbout()
 void MainWindow::onStockDataUpdated()
 {
     // 重新加载股票数据
-    QSqlTableModel *stockModel = m_stockManager->getStockModel();
+    QStandardItemModel *stockModel = m_stockManager->getStockModel();
     m_stockTableView->setModel(stockModel);
+
+    // 调整股票表格列宽，确保所有列都能显示
+    for (int i = 0; i < stockModel->columnCount(); ++i) {
+        m_stockTableView->resizeColumnToContents(i);
+    }
+
     m_statusLabel->setText("股票数据已更新");
 
     // 5秒后恢复状态栏
@@ -572,6 +688,14 @@ void MainWindow::onTransactionDataUpdated()
     
     // 优化显示
     m_transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    
+    // 交易数据更新后，也需要更新股票持仓信息
+    onStockDataUpdated();
+
+    // 调整交易表格列宽
+    for (int i = 0; i < transactionModel->columnCount(); ++i) {
+        m_transactionTableView->resizeColumnToContents(i);
+    }
     
     m_statusLabel->setText("交易数据已更新");
 

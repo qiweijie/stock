@@ -96,6 +96,9 @@ public:
     // 初始化数据库
     bool initialize();
 
+    // 获取数据库连接
+    QSqlDatabase getDatabase() const { return m_database; }
+
     // 股票相关操作
     bool addStock(const StockInfo &stock);
     bool updateStock(int id, const StockInfo &stock);

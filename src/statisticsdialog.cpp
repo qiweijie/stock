@@ -1,6 +1,7 @@
 #include "../include/statisticsdialog.h"
 #include "ui_statisticsdialog.h"
 #include "../include/databasemanager.h"
+#include "../include/statisticsmanager.h"
 #include <QDebug>
 #include <QtCharts/QChart>
 #include <QtCharts/QBarSeries>
@@ -25,8 +26,8 @@ StatisticsDialog::~StatisticsDialog()
 
 void StatisticsDialog::setStatisticsData(const QVariant &data)
 {
-    // 将QVariant转换回StatisticsData
-    StatisticsData statsData = StatisticsData::fromVariant(data);
+    // 将QVariant转换回ManagerStatisticsData
+    StatisticsManager::ManagerStatisticsData statsData = StatisticsManager::ManagerStatisticsData::fromVariant(data);
 
     // 1. 更新交易统计图表
     QChart *chart = new QChart();

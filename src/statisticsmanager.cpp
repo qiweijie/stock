@@ -13,6 +13,85 @@ StatisticsManager::~StatisticsManager()
 {
 }
 
+StatisticsManager::ManagerStatisticsData StatisticsManager::getStatisticsData()
+{
+    ManagerStatisticsData result;
+
+    if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
+        qWarning() << "Database not connected";
+        return result;
+    }
+
+    // 查询总买入和总卖出金额计算总盈亏
+    QSqlQuery profitQuery(m_dbManager->database());
+    profitQuery.exec(
+        "SELECT \
+                SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as total_buy, \
+                SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as total_sell \
+         FROM `transaction`"
+    );
+
+    if (profitQuery.next()) {
+        double totalBuy = profitQuery.value("total_buy").toDouble();
+        double totalSell = profitQuery.value("total_sell").toDouble();
+        result.totalProfit = totalSell - totalBuy;
+    }
+
+    // 计算总交易次数
+    QSqlQuery countQuery(m_dbManager->database());
+    if (countQuery.exec("SELECT COUNT(*) as total FROM `transaction`") && countQuery.next()) {
+        result.totalTrades = countQuery.value("total").toInt();
+    }
+
+    // 计算平均每笔交易盈亏
+    if (result.totalTrades > 0) {
+        result.averageProfitPerTrade = result.totalProfit / result.totalTrades;
+    }
+
+    // 计算胜率
+    QSqlQuery winQuery(m_dbManager->database());
+    winQuery.prepare(
+        "SELECT COUNT(*) as winning_trades \
+         FROM (\
+             SELECT t1.stock_id, t1.trade_date, t1.price as buy_price, \
+                    (SELECT MIN(t2.price) FROM `transaction` t2 \
+                     WHERE t2.stock_id = t1.stock_id AND t2.trade_date > t1.trade_date \
+                     AND t2.trade_type = '卖出') as sell_price \
+             FROM `transaction` t1 \
+             WHERE t1.trade_type = '买入'\
+         ) as trades \
+         WHERE sell_price > buy_price"
+    );
+
+    if (winQuery.exec() && winQuery.next()) {
+        int winningTrades = winQuery.value("winning_trades").toInt();
+        if (result.totalTrades > 0) {
+            result.winRate = static_cast<double>(winningTrades) / result.totalTrades * 100;
+        }
+    }
+
+    // 查询股票盈亏数据
+    QSqlQuery query(m_dbManager->database());
+    query.exec(
+        "SELECT s.name, \
+                SUM(CASE WHEN t.trade_type = '卖出' THEN t.price * t.quantity ELSE 0 END) - \
+                SUM(CASE WHEN t.trade_type = '买入' THEN t.price * t.quantity ELSE 0 END) as profit \
+         FROM `transaction` t \
+         JOIN stock s ON t.stock_id = s.id \
+         GROUP BY t.stock_id \
+         HAVING profit <> 0 \
+         ORDER BY profit DESC"
+    );
+
+    while (query.next()) {
+        QString stockName = query.value(0).toString();
+        double profit = query.value(1).toDouble();
+        result.stockProfit.append(qMakePair(stockName, profit));
+    }
+
+    return result;
+}
+
 QList<MonthlyProfit> StatisticsManager::calculateMonthlyProfit()
 {
     QList<MonthlyProfit> result;
@@ -188,80 +267,4 @@ double StatisticsManager::calculateStockProfitRate(int stockId)
     }
 
     return 0;
-}
-
-StatisticsData StatisticsManager::getStatisticsData()
-{
-    StatisticsData data;
-
-    if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
-        qWarning() << "Database not connected";
-        return data;
-    }
-
-    // 计算总盈亏
-    QSqlQuery profitQuery(m_dbManager->database());
-    if (profitQuery.exec(
-        "SELECT "
-        "SUM(CASE WHEN trade_type = '买入' THEN total_amount ELSE 0 END) as total_buy, "
-        "SUM(CASE WHEN trade_type = '卖出' THEN total_amount ELSE 0 END) as total_sell "
-        "FROM `transaction`"
-    ) && profitQuery.next()) {
-        double totalBuy = profitQuery.value("total_buy").toDouble();
-        double totalSell = profitQuery.value("total_sell").toDouble();
-        data.totalProfit = totalSell - totalBuy;
-    }
-
-    // 计算总交易次数
-    QSqlQuery countQuery(m_dbManager->database());
-    if (countQuery.exec("SELECT COUNT(*) as total FROM `transaction`") && countQuery.next()) {
-        data.totalTrades = countQuery.value("total").toInt();
-    }
-
-    // 计算平均每笔交易盈亏
-    if (data.totalTrades > 0) {
-        data.averageProfitPerTrade = data.totalProfit / data.totalTrades;
-    }
-
-    // 计算胜率
-    QSqlQuery winQuery(m_dbManager->database());
-    winQuery.prepare(
-        "SELECT COUNT(*) as winning_trades "
-        "FROM ("
-        "    SELECT t1.stock_id, t1.trade_date, t1.price as buy_price, "
-        "           (SELECT MIN(t2.price) FROM `transaction` t2 "
-        "            WHERE t2.stock_id = t1.stock_id AND t2.trade_date > t1.trade_date "
-        "            AND t2.trade_type = '卖出') as sell_price "
-        "    FROM `transaction` t1 "
-        "    WHERE t1.trade_type = '买入'"
-        ") as trades "
-        "WHERE sell_price > buy_price"
-    );
-
-    if (winQuery.exec() && winQuery.next()) {
-        int winningTrades = winQuery.value("winning_trades").toInt();
-        if (data.totalTrades > 0) {
-            data.winRate = static_cast<double>(winningTrades) / data.totalTrades * 100;
-        }
-    }
-
-    // 计算各股票盈亏
-    QSqlQuery stockProfitQuery(m_dbManager->database());
-    stockProfitQuery.prepare(
-        "SELECT s.code, "
-        "       SUM(CASE WHEN t.trade_type = '买入' THEN -t.total_amount ELSE t.total_amount END) as profit "
-        "FROM `transaction` t "
-        "JOIN stock s ON t.stock_id = s.id "
-        "GROUP BY t.stock_id"
-    );
-
-    if (stockProfitQuery.exec()) {
-        while (stockProfitQuery.next()) {
-            QString stockCode = stockProfitQuery.value(0).toString();
-            double profit = stockProfitQuery.value(1).toDouble();
-            data.stockProfit.append(qMakePair(stockCode, profit));
-        }
-    }
-
-    return data;
 }

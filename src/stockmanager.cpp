@@ -99,13 +99,191 @@ QVector<StockInfo> StockManager::getAllStocks()
     return m_dbManager->getAllStocks();
 }
 
-QSqlTableModel* StockManager::getStockModel()
+QStandardItemModel* StockManager::getStockModel()
 {
-    QSqlTableModel* model = new QSqlTableModel(this, m_dbManager->database());
-    model->setTable("stock");
-    model->setEditStrategy(QSqlTableModel::OnManualSubmit);
-    model->select();
+    // 查询股票数据
+    QVector<StockInfo> stocks = getAllStocks();
+    qDebug() << "股票数量: " << stocks.size();
+
+    // 创建标准项模型
+    QStandardItemModel* model = new QStandardItemModel(stocks.size(), 10, this);
+
+    // 设置列标题
+    model->setHeaderData(0, Qt::Horizontal, tr("ID"));
+    model->setHeaderData(1, Qt::Horizontal, tr("代码"));
+    model->setHeaderData(2, Qt::Horizontal, tr("名称"));
+    model->setHeaderData(3, Qt::Horizontal, tr("市场"));
+    model->setHeaderData(4, Qt::Horizontal, tr("板块"));
+    model->setHeaderData(5, Qt::Horizontal, tr("行业"));
+    model->setHeaderData(6, Qt::Horizontal, tr("概念"));
+    model->setHeaderData(7, Qt::Horizontal, tr("持仓股数"));
+    model->setHeaderData(8, Qt::Horizontal, tr("持仓平均成本"));
+    model->setHeaderData(9, Qt::Horizontal, tr("盈亏金额"));
+
+    // 填充模型数据
+    qDebug() << "开始填充模型数据，共 " << stocks.size() << " 行";
+    for (int row = 0; row < stocks.size(); ++row) {
+        const StockInfo& stock = stocks[row];
+        qDebug() << "处理行: " << row << "，股票ID: " << stock.id;
+
+        // 设置股票基本信息
+        model->setItem(row, 0, new QStandardItem(QString::number(stock.id)));
+        model->setItem(row, 1, new QStandardItem(stock.code));
+        model->setItem(row, 2, new QStandardItem(stock.name));
+        model->setItem(row, 3, new QStandardItem(stock.market));
+        model->setItem(row, 4, new QStandardItem("")); // StockInfo中没有sector成员，使用空字符串
+        model->setItem(row, 5, new QStandardItem(stock.industry));
+        model->setItem(row, 6, new QStandardItem(stock.concept));
+
+        // 计算并设置持仓信息
+        calculateAndSetHoldingInfo(model, row, stock.id);
+    }
+
     return model;
+}
+
+void StockManager::calculateAndSetHoldingInfo(QStandardItemModel* model, int row, int stockId)
+{
+    // 参数验证
+    if (!model) {
+        qCritical() << "错误: model参数为nullptr!";
+        return;
+    }
+
+    if (row < 0) {
+        qCritical() << "错误: 无效的行索引: " << row;
+        return;
+    }
+
+    if (stockId <= 0) {
+        qCritical() << "错误: 无效的股票ID: " << stockId;
+        return;
+    }
+
+    // 获取该股票的所有交易记录
+    qDebug() << "开始获取股票ID=" << stockId << "的交易记录";
+    QVector<TransactionInfo> transactions = getTransactionsByStockId(stockId);
+    qDebug() << "股票ID: " << stockId << " 交易记录数量: " << transactions.size();
+    
+    // 检查交易记录是否为空但用户声称有交易记录
+    if (transactions.isEmpty()) {
+        qDebug() << "警告: 股票ID=" << stockId << "没有找到交易记录";
+        // 检查股票是否存在
+        StockInfo stock = getStockById(stockId);
+        if (stock.id == -1) {
+            qDebug() << "错误: 股票ID=" << stockId << "不存在";
+        } else {
+            qDebug() << "股票存在: 代码=" << stock.code << ", 名称=" << stock.name;
+            // 尝试直接查询数据库，使用正确的数据库连接
+            QSqlQuery query(m_dbManager->getDatabase());
+            if (!query.isValid()) {
+                qDebug() << "创建直接查询对象失败";
+            } else {
+                query.prepare("SELECT COUNT(*) FROM transaction WHERE stock_id = :stockId");
+                query.bindValue(":stockId", stockId);
+                if (query.exec()) {
+                    if (query.next()) {
+                        int count = query.value(0).toInt();
+                        qDebug() << "数据库中实际交易记录数量: " << count;
+                        if (count > 0) {
+                            qDebug() << "错误: 数据库中有交易记录，但getTransactionsByStockId返回空";
+                            // 尝试直接获取交易记录
+                            QSqlQuery transactionQuery(m_dbManager->getDatabase());
+                            transactionQuery.prepare("SELECT id, trade_type FROM transaction WHERE stock_id = :stockId LIMIT 1");
+                            transactionQuery.bindValue(":stockId", stockId);
+                            if (transactionQuery.exec() && transactionQuery.next()) {
+                                qDebug() << "直接查询到交易记录ID: " << transactionQuery.value(0).toInt() << ", 类型: " << transactionQuery.value(1).toString();
+                            }
+                        }
+                    } else {
+                        qDebug() << "直接查询没有结果";
+                    }
+                } else {
+                    qDebug() << "直接查询失败: " << query.lastError().text();
+                }
+            }
+        }
+    } else {
+        qDebug() << "找到交易记录，第一条记录类型: " << transactions.first().tradeType;
+    }
+
+    // 如果没有交易记录，设置默认值并返回
+    if (transactions.isEmpty()) {
+        qDebug() << "没有找到交易记录，设置持仓信息为0";
+        
+        // 确保行和列有效
+        if (row >= model->rowCount()) {
+            qWarning() << "警告: 行索引超出范围: " << row << ", 模型行数: " << model->rowCount();
+            return;
+        }
+        
+        if (model->columnCount() <= 9) {
+            qWarning() << "警告: 模型列数不足，需要至少10列，当前: " << model->columnCount();
+            return;
+        }
+
+        model->setItem(row, 7, new QStandardItem("0"));
+        model->setItem(row, 8, new QStandardItem("0.00"));
+        model->setItem(row, 9, new QStandardItem("0.00"));
+        return;
+    }
+
+    // 计算持仓股数和平均成本
+    int holdingQuantity = 0;
+    double totalCost = 0.0;
+    double avgCost = 0.0;
+
+    // 按交易日期排序，确保先买入后卖出的顺序正确
+    std::sort(transactions.begin(), transactions.end(), [](const TransactionInfo& a, const TransactionInfo& b) {
+        return a.tradeDate < b.tradeDate;
+    });
+
+    for (const TransactionInfo& transaction : transactions) {
+        // 忽略大小写判断交易类型
+        QString tradeType = transaction.tradeType.toLower();
+        if (tradeType.contains("买入") || tradeType.contains("buy")) {
+            holdingQuantity += transaction.quantity;
+            totalCost += transaction.totalAmount + transaction.fee;
+            qDebug() << "买入: " << transaction.quantity << "股，价格: " << transaction.price << "，成本: " << transaction.totalAmount + transaction.fee;
+        } else if (tradeType.contains("卖出") || tradeType.contains("sell")) {
+            // 确保不会卖出超过持仓的数量
+            int sellQuantity = qMin(transaction.quantity, holdingQuantity);
+            if (sellQuantity > 0) {
+                // 卖出时需要调整平均成本
+                double sellAmount = transaction.price * sellQuantity;
+                double costForSold = avgCost * sellQuantity;
+                totalCost -= costForSold;
+                holdingQuantity -= sellQuantity;
+                qDebug() << "卖出: " << sellQuantity << "股，价格: " << transaction.price << "，收回成本: " << costForSold;
+            }
+        } else {
+            qDebug() << "未知交易类型: " << transaction.tradeType;
+        }
+    }
+
+    // 确保持仓股数不为负数
+    holdingQuantity = qMax(holdingQuantity, 0);
+
+    if (holdingQuantity > 0) {
+        avgCost = totalCost / holdingQuantity;
+    } else {
+        avgCost = 0.0;
+    }
+
+    qDebug() << "持仓股数: " << holdingQuantity << "，平均成本: " << avgCost;
+
+    // 计算盈亏金额 (这里使用平均成本的1.05倍作为模拟当前价格，实际应用中应该从API获取实时价格)
+    double currentPrice = avgCost > 0 ? avgCost * 1.05 : 0.0; // 模拟当前价格略高于平均成本
+    double profitLoss = (currentPrice - avgCost) * holdingQuantity;
+
+    qDebug() << "当前模拟价格: " << currentPrice << "，盈亏金额: " << profitLoss;
+
+    // 设置计算结果到模型中
+    model->setItem(row, 7, new QStandardItem(QString::number(holdingQuantity)));
+    model->setItem(row, 8, new QStandardItem(QString::number(avgCost, 'f', 2)));
+    model->setItem(row, 9, new QStandardItem(QString::number(profitLoss, 'f', 2)));
+
+    qDebug() << "设置持仓信息成功";
 }
 
 QVector<StockInfo> StockManager::searchStocks(const QString &keyword)
