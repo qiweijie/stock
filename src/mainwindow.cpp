@@ -513,6 +513,7 @@ void MainWindow::onNewTransaction()
 {
     TransactionDialog dialog(this);
     dialog.setStockList(m_stockManager->getAllStocks());
+    dialog.setTransactionManager(m_transactionManager);
     if (dialog.exec() == QDialog::Accepted) {
         // 将TransactionInfo转换为Transaction
         TransactionInfo info = dialog.getTransactionInfo();
@@ -542,13 +543,27 @@ void MainWindow::onEditTransaction()
     int row = indexes.first().row();
     int id = m_transactionTableView->model()->data(m_transactionTableView->model()->index(row, 0)).toInt();
 
-    TransactionInfo transaction = m_transactionManager->getTransactionById(id);
+    Transaction transaction = m_transactionManager->getTransactionById(id);
     TransactionDialog dialog(true, id, this);  // 使用编辑模式
     dialog.setStockManager(m_stockManager);
+    dialog.setTransactionManager(m_transactionManager);
     dialog.setTransactionInfo(transaction);
 
     if (dialog.exec() == QDialog::Accepted) {
-        m_transactionManager->updateTransaction(id, dialog.getTransactionInfo());
+        // 将TransactionInfo转换为Transaction
+        TransactionInfo info = dialog.getTransactionInfo();
+        Transaction updatedTransaction;
+        updatedTransaction.id = info.id;
+        updatedTransaction.stockId = info.stockId;
+        updatedTransaction.transactionType = info.tradeType;
+        updatedTransaction.transactionDate = info.tradeDate;
+        updatedTransaction.price = info.price;
+        updatedTransaction.quantity = info.quantity;
+        updatedTransaction.fee = info.fee;
+        updatedTransaction.totalAmount = info.price * info.quantity;
+        updatedTransaction.notes = info.notes;
+
+        m_transactionManager->updateTransaction(id, updatedTransaction);
     }
 }
 

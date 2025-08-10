@@ -9,6 +9,7 @@ TransactionDialog::TransactionDialog(bool mode, int transactionId, QWidget *pare
       m_isEditMode(mode),
       m_transactionId(transactionId),
       m_stockManager(nullptr),
+      m_transactionManager(nullptr),
       m_currentStockId(-1)
 {
     ui->setupUi(this);
@@ -148,6 +149,51 @@ void TransactionDialog::setStockManager(StockManager *manager)
     }
 }
 
+void TransactionDialog::setTransactionInfo(const Transaction &transaction)
+{
+    if (!m_stockManager) {
+        qWarning() << "股票管理器未设置";
+        return;
+    }
+
+    // 保存交易ID
+    m_transactionId = transaction.id;
+
+    // 设置股票
+    m_currentStockId = transaction.stockId;
+    StockInfo stock = m_stockManager->getStockById(m_currentStockId);
+    if (stock.id != -1) {
+        // 查找股票在下拉框中的索引
+        int index = ui->stockComboBox->findText(stock.code + " - " + stock.name);
+        if (index != -1) {
+            ui->stockComboBox->setCurrentIndex(index);
+        }
+    }
+
+    // 设置交易类型
+    int tradeTypeIndex = ui->tradeTypeComboBox->findText(transaction.transactionType);
+    if (tradeTypeIndex != -1) {
+        ui->tradeTypeComboBox->setCurrentIndex(tradeTypeIndex);
+    }
+
+    // 设置交易日期
+    ui->dateTimeEdit->setDateTime(transaction.transactionDate);
+
+    // 设置价格、数量和费用
+    ui->priceLineEdit->setText(QString::number(transaction.price, 'f', 2));
+    ui->quantityLineEdit->setText(QString::number(transaction.quantity));
+    ui->feeLineEdit->setText(QString::number(transaction.fee, 'f', 2));
+
+    // 计算总金额
+    calculateTotalAmount();
+}
+
+void TransactionDialog::setTransactionManager(TransactionManager *manager)
+{
+    m_transactionManager = manager;
+    qDebug() << "设置交易管理器: " << (m_transactionManager ? "有效" : "无效");
+}
+
 bool TransactionDialog::validateInput() const
 {
     // 验证股票选择
@@ -221,9 +267,26 @@ void TransactionDialog::calculateTotalAmount()
 
 void TransactionDialog::on_okButton_clicked()
 {
-    if (validateInput()) {
-        accept();
+    if (!validateInput()) {
+        return; // 验证失败，不关闭窗口
     }
+
+    // 如果是卖出交易，检查持仓数量
+    QString tradeType = ui->tradeTypeComboBox->currentText();
+    if (tradeType == "卖出" && m_transactionManager) {
+        int quantity = ui->quantityLineEdit->text().toInt();
+        int stockId = m_currentStockId;
+
+        // 检查卖出数量是否超过持仓数量
+        bool canSell = m_transactionManager->checkSellQuantity(stockId, quantity);
+        if (!canSell) {
+            // 创建模态警告对话框
+            QMessageBox::warning(this, "卖出失败", "卖出数量超过持仓数量！\n请减少卖出数量或选择其他股票。");
+            return; // 不关闭对话框，允许用户修改卖出数量
+        }
+    }
+
+    accept(); // 所有验证通过，关闭窗口并返回接受
 }
 
 void TransactionDialog::on_cancelButton_clicked()

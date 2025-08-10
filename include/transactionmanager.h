@@ -35,14 +35,17 @@ public:
     // 添加交易记录
     bool addTransaction(const Transaction &transaction);
 
+    // 检查卖出数量是否超过持仓数量
+    bool checkSellQuantity(int stockId, int quantity);
+
     // 更新交易记录
-    bool updateTransaction(int id, const TransactionInfo &transactionInfo);
+    bool updateTransaction(int id, const Transaction &transaction);
 
     // 删除交易记录
     bool deleteTransaction(int transactionId);
 
     // 根据ID获取交易记录
-    TransactionInfo getTransactionById(int id);
+    Transaction getTransactionById(int id);
 
     // 获取所有交易记录
     QList<Transaction> getAllTransactions();

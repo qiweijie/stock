@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include "databasemanager.h"
 #include "stockmanager.h"
+#include "transactionmanager.h"
 
 namespace Ui {
 class TransactionDialog;
@@ -19,14 +20,20 @@ public:
     explicit TransactionDialog(bool mode = false, int transactionId = -1, QWidget *parent = nullptr);
     ~TransactionDialog();
 
-    // 设置交易记录信息（用于编辑模式）
+    // 设置交易记录信息（用于编辑模式）- TransactionInfo版本
     void setTransactionInfo(const TransactionInfo &transaction);
+
+    // 设置交易记录信息（用于编辑模式）- Transaction版本
+    void setTransactionInfo(const Transaction &transaction);
 
     // 获取交易记录信息（用于添加模式）
     TransactionInfo getTransactionInfo() const;
 
     // 设置股票管理器
     void setStockManager(StockManager *manager);
+
+    // 设置交易管理器
+    void setTransactionManager(TransactionManager *manager);
 
     // 设置股票列表
     void setStockList(const QVector<StockInfo> &stocks);
@@ -54,6 +61,7 @@ private:
     bool m_isEditMode;           // 是否为编辑模式
     int m_transactionId;         // 交易记录ID（编辑模式下有效）
     StockManager *m_stockManager; // 股票管理器
+    TransactionManager *m_transactionManager; // 交易管理器
     int m_currentStockId;        // 当前选择的股票ID
 
     // 验证输入信息

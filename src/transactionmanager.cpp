@@ -10,6 +10,40 @@ TransactionManager::TransactionManager(DatabaseManager *dbManager, QObject *pare
 
 TransactionManager::~TransactionManager()
 {
+    // 清理资源
+}
+
+bool TransactionManager::checkSellQuantity(int stockId, int quantity)
+{
+    if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
+        qWarning() << "Database not connected";
+        return false;
+    }
+
+    // 获取该股票的所有交易记录
+    QList<Transaction> transactions = getTransactionsByStockId(stockId);
+
+    // 计算当前持仓数量
+    int holdingQuantity = 0;
+    for (const Transaction& t : transactions) {
+        QString tType = t.transactionType.toLower();
+        if (tType.contains("买入") || tType.contains("buy")) {
+            holdingQuantity += t.quantity;
+        } else if (tType.contains("卖出") || tType.contains("sell")) {
+            holdingQuantity -= t.quantity;
+        }
+    }
+
+    // 确保持仓数量不为负数
+    holdingQuantity = qMax(holdingQuantity, 0);
+
+    // 检查卖出数量是否超过持仓数量
+    if (quantity > holdingQuantity) {
+        qWarning() << "卖出数量超过持仓数量: " << quantity << " > " << holdingQuantity;
+        return false;
+    }
+
+    return true;
 }
 
 bool TransactionManager::addTransaction(const Transaction &transaction)
@@ -17,6 +51,33 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
         qWarning() << "Database not connected";
         return false;
+    }
+
+    // 当交易类型为卖出时，检查持仓数量
+    QString tradeType = transaction.transactionType.toLower();
+    if (tradeType.contains("卖出") || tradeType.contains("sell")) {
+        // 获取该股票的所有交易记录
+        QList<Transaction> transactions = getTransactionsByStockId(transaction.stockId);
+        
+        // 计算当前持仓数量
+        int holdingQuantity = 0;
+        for (const Transaction& t : transactions) {
+            QString tType = t.transactionType.toLower();
+            if (tType.contains("买入") || tType.contains("buy")) {
+                holdingQuantity += t.quantity;
+            } else if (tType.contains("卖出") || tType.contains("sell")) {
+                holdingQuantity -= t.quantity;
+            }
+        }
+        
+        // 确保持仓数量不为负数
+        holdingQuantity = qMax(holdingQuantity, 0);
+        
+        // 检查卖出数量是否超过持仓数量
+        if (transaction.quantity > holdingQuantity) {
+            qWarning() << "卖出数量超过持仓数量: " << transaction.quantity << " > " << holdingQuantity;
+            return false;
+        }
     }
 
     QSqlQuery query(m_dbManager->database());
@@ -51,7 +112,7 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     return true;
 }
 
-bool TransactionManager::updateTransaction(int id, const TransactionInfo &transactionInfo)
+bool TransactionManager::updateTransaction(int id, const Transaction &transaction)
 {
     if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
         qWarning() << "Database not connected";
@@ -60,13 +121,13 @@ bool TransactionManager::updateTransaction(int id, const TransactionInfo &transa
 
     QSqlQuery query(m_dbManager->database());
     query.prepare("UPDATE `transaction` SET stock_id = :stockId, trade_type = :type, trade_date = :date, price = :price, quantity = :quantity, fee = :fee, total_amount = :totalAmount WHERE id = :id");
-    query.bindValue(":stockId", transactionInfo.stockId);
-    query.bindValue(":type", transactionInfo.tradeType);
-    query.bindValue(":date", transactionInfo.tradeDate);
-    query.bindValue(":price", transactionInfo.price);
-    query.bindValue(":quantity", transactionInfo.quantity);
-    query.bindValue(":fee", transactionInfo.fee);
-    query.bindValue(":totalAmount", transactionInfo.totalAmount);
+    query.bindValue(":stockId", transaction.stockId);
+    query.bindValue(":type", transaction.transactionType);
+    query.bindValue(":date", transaction.transactionDate);
+    query.bindValue(":price", transaction.price);
+    query.bindValue(":quantity", transaction.quantity);
+    query.bindValue(":fee", transaction.fee);
+    query.bindValue(":totalAmount", transaction.totalAmount);
     query.bindValue(":id", id);
 
     if (!query.exec()) {
@@ -75,61 +136,56 @@ bool TransactionManager::updateTransaction(int id, const TransactionInfo &transa
     }
 
     // Create a Transaction object for the signal
-    Transaction transaction;
-    transaction.id = id;
-    transaction.stockId = transactionInfo.stockId;
-    transaction.transactionType = transactionInfo.tradeType;
-    transaction.transactionDate = transactionInfo.tradeDate;
-    transaction.price = transactionInfo.price;
-    transaction.quantity = transactionInfo.quantity;
-    transaction.fee = transactionInfo.fee;
-    transaction.totalAmount = transactionInfo.totalAmount;
-    transaction.notes = transactionInfo.notes;
+    Transaction updatedTransaction = transaction;
+    updatedTransaction.id = id;
 
-    // Get stock code and name
-    QSqlQuery stockQuery(m_dbManager->database());
-    stockQuery.prepare("SELECT code, name FROM stock WHERE id = :id");
-    stockQuery.bindValue(":id", transactionInfo.stockId);
-    if (stockQuery.exec() && stockQuery.next()) {
-        transaction.stockCode = stockQuery.value(0).toString();
-        transaction.stockName = stockQuery.value(1).toString();
+    // Get stock code and name if not already set
+    if (updatedTransaction.stockCode.isEmpty() || updatedTransaction.stockName.isEmpty()) {
+        QSqlQuery stockQuery(m_dbManager->database());
+        stockQuery.prepare("SELECT code, name FROM stock WHERE id = :id");
+        stockQuery.bindValue(":id", transaction.stockId);
+        if (stockQuery.exec() && stockQuery.next()) {
+            updatedTransaction.stockCode = stockQuery.value(0).toString();
+            updatedTransaction.stockName = stockQuery.value(1).toString();
+        }
     }
 
-    emit transactionUpdated(transaction);
+    emit transactionUpdated(updatedTransaction);
     emit dataUpdated();
     return true;
 }
 
-TransactionInfo TransactionManager::getTransactionById(int id)
+Transaction TransactionManager::getTransactionById(int id)
 {
-    TransactionInfo transactionInfo;
-    transactionInfo.id = -1; // Default to invalid ID
+    Transaction transaction;
+    transaction.id = -1; // Default to invalid ID
 
     if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
         qWarning() << "Database not connected";
-        return transactionInfo;
+        return transaction;
     }
 
     QSqlQuery query(m_dbManager->database());
-    query.prepare("SELECT * FROM `transaction` WHERE id = :id");
+    query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.id = :id");
     query.bindValue(":id", id);
 
     if (query.exec() && query.next()) {
-        transactionInfo.id = query.value("id").toInt();
-        transactionInfo.stockId = query.value("stock_id").toInt();
-        transactionInfo.tradeType = query.value("trade_type").toString();
-        transactionInfo.tradeDate = query.value("trade_date").toDateTime();
-        transactionInfo.price = query.value("price").toDouble();
-        transactionInfo.quantity = query.value("quantity").toInt();
-        transactionInfo.fee = query.value("fee").toDouble();
-        transactionInfo.totalAmount = query.value("total_amount").toDouble();
-        transactionInfo.userId = query.value("user_id").toInt();
-        transactionInfo.notes = query.value("notes").toString();
+        transaction.id = query.value("id").toInt();
+        transaction.stockId = query.value("stock_id").toInt();
+        transaction.stockCode = query.value("code").toString();
+        transaction.stockName = query.value("name").toString();
+        transaction.transactionType = query.value("trade_type").toString();
+        transaction.transactionDate = query.value("trade_date").toDateTime();
+        transaction.price = query.value("price").toDouble();
+        transaction.quantity = query.value("quantity").toInt();
+        transaction.fee = query.value("fee").toDouble();
+        transaction.totalAmount = query.value("total_amount").toDouble();
+        transaction.notes = query.value("notes").toString();
     } else {
         qWarning() << "Failed to get transaction by ID:" << query.lastError().text();
     }
 
-    return transactionInfo;
+    return transaction;
 }
 
 bool TransactionManager::deleteTransaction(int transactionId)
@@ -215,7 +271,7 @@ QList<Transaction> TransactionManager::getTransactionsByDateRange(const QDateTim
     }
 
     QSqlQuery query;
-    query.prepare("SELECT t.*, s.code, s.name FROM transactions t JOIN stocks s ON t.stock_id = s.id WHERE t.transaction_date BETWEEN :startDate AND :endDate ORDER BY t.transaction_date DESC");
+    query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.trade_date BETWEEN :startDate AND :endDate ORDER BY t.trade_date DESC");
     query.bindValue(":startDate", startDate);
     query.bindValue(":endDate", endDate);
 
@@ -240,7 +296,7 @@ QList<Transaction> TransactionManager::getTransactionsByType(const QString &type
     }
 
     QSqlQuery query;
-    query.prepare("SELECT t.*, s.code, s.name FROM transactions t JOIN stocks s ON t.stock_id = s.id WHERE t.transaction_type = :type ORDER BY t.transaction_date DESC");
+    query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.trade_type = :type ORDER BY t.trade_date DESC");
     query.bindValue(":type", type);
 
     if (query.exec()) {
@@ -264,7 +320,7 @@ QList<Transaction> TransactionManager::searchTransactions(const QString &keyword
     }
 
     QSqlQuery query;
-    query.prepare("SELECT t.*, s.code, s.name FROM transactions t JOIN stocks s ON t.stock_id = s.id WHERE s.code LIKE :keyword OR s.name LIKE :keyword OR t.notes LIKE :keyword ORDER BY t.transaction_date DESC");
+    query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE s.code LIKE :keyword OR s.name LIKE :keyword ORDER BY t.trade_date DESC");
     query.bindValue(":keyword", QString("%1%").arg(keyword));
 
     if (query.exec()) {
@@ -285,13 +341,13 @@ Transaction TransactionManager::mapQueryToTransaction(const QSqlQuery &query)
     transaction.stockId = query.value("stock_id").toInt();
     transaction.stockCode = query.value("code").toString();
     transaction.stockName = query.value("name").toString();
-    transaction.transactionType = query.value("transaction_type").toString();
-    transaction.transactionDate = query.value("transaction_date").toDateTime();
+    transaction.transactionType = query.value("trade_type").toString();
+    transaction.transactionDate = query.value("trade_date").toDateTime();
     transaction.price = query.value("price").toDouble();
     transaction.quantity = query.value("quantity").toInt();
     transaction.fee = query.value("fee").toDouble();
     transaction.totalAmount = query.value("total_amount").toDouble();
-    transaction.notes = query.value("notes").toString();
+    transaction.notes = ""; // 数据库中没有notes字段，设置为空字符串
 
     return transaction;
 }
