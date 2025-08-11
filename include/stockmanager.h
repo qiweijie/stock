@@ -62,7 +62,7 @@ public:
 
 private:
     DatabaseManager *m_dbManager;
-    void calculateAndSetHoldingInfo(QStandardItemModel* model, int row, int stockId);
+    void calculateAndSetHoldingInfo(QStandardItemModel* model, int row, int stockId, double currentPrice);
 };
 
 #endif // STOCKMANAGER_H

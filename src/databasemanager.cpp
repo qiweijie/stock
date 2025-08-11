@@ -85,6 +85,7 @@ bool DatabaseManager::createTables()
                               "market TEXT, "
                               "sector TEXT, "
                               "industry TEXT, "
+                              "current_price REAL DEFAULT 0.0, "
                               "create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
                               "update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP "
                               ");";
@@ -168,12 +169,13 @@ bool DatabaseManager::addStock(const StockInfo &stock)
     QDateTime currentDateTime = QDateTime::currentDateTime();
     QString timeWithZone = currentDateTime.toString("yyyy-MM-dd HH:mm:ss") + " " + currentDateTime.timeZoneAbbreviation();
 
-    query.prepare("INSERT INTO stock (code, name, industry, market, sector, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    query.prepare("INSERT INTO stock (code, name, industry, market, sector, current_price, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     query.addBindValue(stock.code);
     query.addBindValue(stock.name);
     query.addBindValue(stock.industry);
     query.addBindValue(stock.market);
     query.addBindValue(stock.concept); // 将concept值存入sector字段
+    query.addBindValue(stock.currentPrice);
     query.addBindValue(timeWithZone);
     query.addBindValue(timeWithZone);
 
@@ -197,12 +199,13 @@ bool DatabaseManager::updateStock(int id, const StockInfo &stock)
     QDateTime currentDateTime = QDateTime::currentDateTime();
     QString timeWithZone = currentDateTime.toString("yyyy-MM-dd HH:mm:ss") + " " + currentDateTime.timeZoneAbbreviation();
 
-    query.prepare("UPDATE stock SET code = ?, name = ?, industry = ?, market = ?, sector = ?, update_time = ? WHERE id = ?");
+    query.prepare("UPDATE stock SET code = ?, name = ?, industry = ?, market = ?, sector = ?, current_price = ?, update_time = ? WHERE id = ?");
     query.addBindValue(stock.code);
     query.addBindValue(stock.name);
     query.addBindValue(stock.industry);
     query.addBindValue(stock.market);
     query.addBindValue(stock.concept); // 将concept值存入sector字段
+    query.addBindValue(stock.currentPrice);
     query.addBindValue(timeWithZone);
     query.addBindValue(id);
 
@@ -252,7 +255,7 @@ StockInfo DatabaseManager::getStockById(int id)
     }
 
     QSqlQuery query(m_database);
-    query.prepare("SELECT id, code, name, industry, sector, market FROM stock WHERE id = ?");
+    query.prepare("SELECT id, code, name, industry, sector, market, current_price FROM stock WHERE id = ?");
     query.addBindValue(id);
 
     if (query.exec() && query.next()) {
@@ -262,6 +265,7 @@ StockInfo DatabaseManager::getStockById(int id)
         stock.industry = query.value(3).toString();
         stock.concept = query.value(4).toString(); // 将sector值赋给concept
         stock.market = query.value(5).toString();
+        stock.currentPrice = query.value(6).toDouble();
     }
 
     return stock;
@@ -276,7 +280,7 @@ QVector<StockInfo> DatabaseManager::getAllStocks()
     }
 
     QSqlQuery query(m_database);
-    if (query.exec("SELECT id, code, name, industry, sector, market FROM stock ORDER BY code ASC")) {
+    if (query.exec("SELECT id, code, name, industry, sector, market, current_price FROM stock ORDER BY code ASC")) {
         while (query.next()) {
         StockInfo stock;
         stock.id = query.value(0).toInt();
@@ -285,6 +289,7 @@ QVector<StockInfo> DatabaseManager::getAllStocks()
         stock.industry = query.value(3).toString();
         stock.concept = query.value(4).toString();
         stock.market = query.value(5).toString();
+        stock.currentPrice = query.value(6).toDouble();
         stocks.append(stock);
     }
     }

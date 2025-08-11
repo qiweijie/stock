@@ -213,7 +213,7 @@ QSqlQueryModel* TransactionManager::getTransactionModel()
 {
     QSqlQueryModel* model = new QSqlQueryModel(this);
     QSqlQuery query(m_dbManager->database());
-    query.prepare("SELECT t.id, s.code, s.name, t.trade_type, t.trade_date, t.price, t.quantity, t.fee, t.total_amount FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
+    query.prepare("SELECT t.id, s.code, s.name, s.current_price, t.trade_type, t.trade_date, t.price, t.quantity, t.fee, t.total_amount FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
     query.exec();
     model->setQuery(query);
     return model;

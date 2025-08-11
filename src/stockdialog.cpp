@@ -45,6 +45,9 @@ void StockDialog::setStockInfo(const StockInfo &stock)
         ui->marketComboBox->setCurrentIndex(marketIndex);
     }
 
+    // 设置股价
+    ui->priceLineEdit->setText(QString::number(stock.currentPrice));
+
     // 在编辑模式下，股票代码不可编辑
     if (m_isEditMode) {
         ui->codeLineEdit->setReadOnly(true);
@@ -60,6 +63,7 @@ StockInfo StockDialog::getStockInfo() const
     stock.industry = ui->industryLineEdit->text().trimmed();
     stock.concept = ui->conceptLineEdit->text().trimmed();
     stock.market = ui->marketComboBox->currentText();
+    stock.currentPrice = ui->priceLineEdit->text().toDouble();
 
     return stock;
 }
@@ -77,6 +81,20 @@ bool StockDialog::validateInput() const
     QString name = ui->nameLineEdit->text().trimmed();
     if (name.isEmpty()) {
         QMessageBox::warning(const_cast<StockDialog*>(this), "输入错误", "股票名称不能为空");
+        return false;
+    }
+
+    // 验证股价
+    QString priceText = ui->priceLineEdit->text().trimmed();
+    if (priceText.isEmpty()) {
+        QMessageBox::warning(const_cast<StockDialog*>(this), "输入错误", "股价不能为空");
+        return false;
+    }
+
+    bool ok;
+    double price = priceText.toDouble(&ok);
+    if (!ok || price <= 0) {
+        QMessageBox::warning(const_cast<StockDialog*>(this), "输入错误", "请输入有效的股价");
         return false;
     }
 

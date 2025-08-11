@@ -32,7 +32,7 @@ TransactionDialog::TransactionDialog(bool mode, int transactionId, QWidget *pare
     ui->dateTimeEdit->setDateTime(QDateTime::currentDateTime());
 
     // 设置费用默认值
-    ui->feeLineEdit->setText("0.00");
+    ui->feeLineEdit->setText("5.00");
 
     qDebug() << "TransactionDialog构造函数: 模式=" << (m_isEditMode ? "编辑" : "添加") << ", 交易ID=" << m_transactionId;
 }
@@ -111,6 +111,16 @@ void TransactionDialog::setStockList(const QVector<StockInfo> &stocks)
         ui->stockComboBox->setCurrentIndex(0);
         m_currentStockId = ui->stockComboBox->itemData(0).toInt();
         qDebug() << "自动选择股票ID: " << m_currentStockId;
+
+        // 自动填充当前股价
+        if (m_stockManager) {
+            StockInfo stock = m_stockManager->getStockById(m_currentStockId);
+            if (stock.id != -1) {
+                ui->priceLineEdit->setText(QString::number(stock.currentPrice, 'f', 2));
+                qDebug() << "自动填充股价: " << stock.currentPrice;
+                calculateTotalAmount(); // 重新计算总金额
+            }
+        }
     }
     // 如果是编辑模式但没有选中的股票，尝试选择第一个
     else if (m_isEditMode && !stocks.isEmpty() && m_currentStockId == -1) {
@@ -299,6 +309,16 @@ void TransactionDialog::on_stockComboBox_currentIndexChanged(int index)
     if (index >= 0) {
         m_currentStockId = ui->stockComboBox->itemData(index).toInt();
         qDebug() << "股票选择变化，当前ID: " << m_currentStockId;
+
+        // 自动填充当前股价
+        if (m_stockManager) {
+            StockInfo stock = m_stockManager->getStockById(m_currentStockId);
+            if (stock.id != -1) {
+                ui->priceLineEdit->setText(QString::number(stock.currentPrice, 'f', 2));
+                qDebug() << "自动填充股价: " << stock.currentPrice;
+                calculateTotalAmount(); // 重新计算总金额
+            }
+        }
     } else {
         m_currentStockId = -1;
         qDebug() << "未选择股票";

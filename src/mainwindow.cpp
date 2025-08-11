@@ -454,12 +454,13 @@ void MainWindow::loadData()
     transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
     transactionModel->setHeaderData(1, Qt::Horizontal, "股票代码");
     transactionModel->setHeaderData(2, Qt::Horizontal, "股票名称");
-    transactionModel->setHeaderData(3, Qt::Horizontal, "交易类型");
-    transactionModel->setHeaderData(4, Qt::Horizontal, "交易日期");
-    transactionModel->setHeaderData(5, Qt::Horizontal, "价格");
-    transactionModel->setHeaderData(6, Qt::Horizontal, "数量");
-    transactionModel->setHeaderData(7, Qt::Horizontal, "费用");
-    transactionModel->setHeaderData(8, Qt::Horizontal, "总金额");
+    transactionModel->setHeaderData(3, Qt::Horizontal, "股价");
+    transactionModel->setHeaderData(4, Qt::Horizontal, "交易类型");
+    transactionModel->setHeaderData(5, Qt::Horizontal, "交易日期");
+    transactionModel->setHeaderData(6, Qt::Horizontal, "价格");
+    transactionModel->setHeaderData(7, Qt::Horizontal, "数量");
+    transactionModel->setHeaderData(8, Qt::Horizontal, "费用");
+    transactionModel->setHeaderData(9, Qt::Horizontal, "总金额");
 
     // 调整交易表格列宽
     for (int i = 0; i < transactionModel->columnCount(); ++i) {
@@ -524,6 +525,7 @@ void MainWindow::onNewTransaction()
 {
     TransactionDialog dialog(this);
     dialog.setStockList(m_stockManager->getAllStocks());
+    dialog.setStockManager(m_stockManager);
     dialog.setTransactionManager(m_transactionManager);
     if (dialog.exec() == QDialog::Accepted) {
         // 将TransactionInfo转换为Transaction

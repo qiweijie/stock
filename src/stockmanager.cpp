@@ -106,7 +106,7 @@ QStandardItemModel* StockManager::getStockModel()
     qDebug() << "股票数量: " << stocks.size();
 
     // 创建标准项模型
-    QStandardItemModel* model = new QStandardItemModel(stocks.size(), 10, this);
+    QStandardItemModel* model = new QStandardItemModel(stocks.size(), 11, this);
 
     // 设置列标题
     model->setHeaderData(0, Qt::Horizontal, tr("ID"));
@@ -116,9 +116,10 @@ QStandardItemModel* StockManager::getStockModel()
     model->setHeaderData(4, Qt::Horizontal, tr("板块"));
     model->setHeaderData(5, Qt::Horizontal, tr("行业"));
     model->setHeaderData(6, Qt::Horizontal, tr("概念"));
-    model->setHeaderData(7, Qt::Horizontal, tr("持仓股数"));
-    model->setHeaderData(8, Qt::Horizontal, tr("持仓平均成本"));
-    model->setHeaderData(9, Qt::Horizontal, tr("盈亏金额"));
+    model->setHeaderData(7, Qt::Horizontal, tr("股价"));
+    model->setHeaderData(8, Qt::Horizontal, tr("持仓股数"));
+    model->setHeaderData(9, Qt::Horizontal, tr("持仓平均成本"));
+    model->setHeaderData(10, Qt::Horizontal, tr("盈亏金额"));
 
     // 填充模型数据
     qDebug() << "开始填充模型数据，共 " << stocks.size() << " 行";
@@ -136,13 +137,13 @@ QStandardItemModel* StockManager::getStockModel()
         model->setItem(row, 6, new QStandardItem(stock.concept));
 
         // 计算并设置持仓信息
-        calculateAndSetHoldingInfo(model, row, stock.id);
+        calculateAndSetHoldingInfo(model, row, stock.id, stock.currentPrice);
     }
 
     return model;
 }
 
-void StockManager::calculateAndSetHoldingInfo(QStandardItemModel* model, int row, int stockId)
+void StockManager::calculateAndSetHoldingInfo(QStandardItemModel* model, int row, int stockId, double currentPrice)
 {
     // 参数验证
     if (!model) {
@@ -222,66 +223,73 @@ void StockManager::calculateAndSetHoldingInfo(QStandardItemModel* model, int row
             return;
         }
 
-        model->setItem(row, 7, new QStandardItem("0"));
-        model->setItem(row, 8, new QStandardItem("0.00"));
+        model->setItem(row, 7, new QStandardItem(QString::number(currentPrice, 'f', 2)));
+        model->setItem(row, 8, new QStandardItem("0"));
         model->setItem(row, 9, new QStandardItem("0.00"));
+        model->setItem(row, 10, new QStandardItem("0.00"));
         return;
     }
-
-    // 计算持仓股数和平均成本
-    int holdingQuantity = 0;
-    double totalCost = 0.0;
-    double avgCost = 0.0;
 
     // 按交易日期排序，确保先买入后卖出的顺序正确
     std::sort(transactions.begin(), transactions.end(), [](const TransactionInfo& a, const TransactionInfo& b) {
         return a.tradeDate < b.tradeDate;
     });
 
+    // 计算总买入成本和股数
+    double totalBuyCost = 0.0;
+    int totalBuyQuantity = 0;
+    double totalSellRevenue = 0.0;
+    int totalSellQuantity = 0;
+    double realizedProfit = 0.0; // 已实现盈亏
+
     for (const TransactionInfo& transaction : transactions) {
         // 忽略大小写判断交易类型
         QString tradeType = transaction.tradeType.toLower();
         if (tradeType.contains("买入") || tradeType.contains("buy")) {
-            holdingQuantity += transaction.quantity;
-            totalCost += transaction.totalAmount + transaction.fee;
+            totalBuyQuantity += transaction.quantity;
+            totalBuyCost += transaction.totalAmount + transaction.fee;
             qDebug() << "买入: " << transaction.quantity << "股，价格: " << transaction.price << "，成本: " << transaction.totalAmount + transaction.fee;
         } else if (tradeType.contains("卖出") || tradeType.contains("sell")) {
-            // 确保不会卖出超过持仓的数量
-            int sellQuantity = qMin(transaction.quantity, holdingQuantity);
-            if (sellQuantity > 0) {
-                // 卖出时需要调整平均成本
-                double sellAmount = transaction.price * sellQuantity;
-                double costForSold = avgCost * sellQuantity;
-                totalCost -= costForSold;
-                holdingQuantity -= sellQuantity;
-                qDebug() << "卖出: " << sellQuantity << "股，价格: " << transaction.price << "，收回成本: " << costForSold;
-            }
+            totalSellQuantity += transaction.quantity;
+            double sellAmount = transaction.price * transaction.quantity;
+            totalSellRevenue += sellAmount - transaction.fee;
+            qDebug() << "卖出: " << transaction.quantity << "股，价格: " << transaction.price << "，收入: " << sellAmount - transaction.fee;
         } else {
             qDebug() << "未知交易类型: " << transaction.tradeType;
         }
     }
 
-    // 确保持仓股数不为负数
+    // 计算持仓股数
+    int holdingQuantity = totalBuyQuantity - totalSellQuantity;
     holdingQuantity = qMax(holdingQuantity, 0);
 
-    if (holdingQuantity > 0) {
-        avgCost = totalCost / holdingQuantity;
-    } else {
-        avgCost = 0.0;
+    // 计算平均成本
+    double avgCost = 0.0;
+    if (totalBuyQuantity > 0) {
+        avgCost = totalBuyCost / totalBuyQuantity;
     }
 
+    // 计算已实现盈亏（已卖出部分的盈亏）
+    if (totalSellQuantity > 0) {
+        double costOfSold = avgCost * totalSellQuantity;
+        realizedProfit = totalSellRevenue - costOfSold;
+    }
+
+    // 计算未实现盈亏（当前持仓部分的盈亏）
+    double unrealizedProfit = (currentPrice - avgCost) * holdingQuantity;
+
+    // 总盈亏
+    double totalProfitLoss = realizedProfit + unrealizedProfit;
+
     qDebug() << "持仓股数: " << holdingQuantity << "，平均成本: " << avgCost;
-
-    // 计算盈亏金额 (这里使用平均成本的1.05倍作为模拟当前价格，实际应用中应该从API获取实时价格)
-    double currentPrice = avgCost > 0 ? avgCost * 1.05 : 0.0; // 模拟当前价格略高于平均成本
-    double profitLoss = (currentPrice - avgCost) * holdingQuantity;
-
-    qDebug() << "当前模拟价格: " << currentPrice << "，盈亏金额: " << profitLoss;
+    qDebug() << "已实现盈亏: " << realizedProfit << "，未实现盈亏: " << unrealizedProfit;
+    qDebug() << "当前股价: " << currentPrice << "，总盈亏金额: " << totalProfitLoss;
 
     // 设置计算结果到模型中
-    model->setItem(row, 7, new QStandardItem(QString::number(holdingQuantity)));
-    model->setItem(row, 8, new QStandardItem(QString::number(avgCost, 'f', 2)));
-    model->setItem(row, 9, new QStandardItem(QString::number(profitLoss, 'f', 2)));
+    model->setItem(row, 7, new QStandardItem(QString::number(currentPrice, 'f', 2)));
+    model->setItem(row, 8, new QStandardItem(QString::number(holdingQuantity)));
+    model->setItem(row, 9, new QStandardItem(QString::number(avgCost, 'f', 2)));
+    model->setItem(row, 10, new QStandardItem(QString::number(totalProfitLoss, 'f', 2)));
 
     qDebug() << "设置持仓信息成功";
 }

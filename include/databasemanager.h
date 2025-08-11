@@ -18,6 +18,7 @@ struct StockInfo {
     QString industry;   // 行业
     QString concept;    // 概念
     QString market;     // 市场（沪市/深市/港股/美股等）
+    double currentPrice; // 当前股价
 };
 
 // 交易记录结构体

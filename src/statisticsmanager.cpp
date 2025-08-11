@@ -22,20 +22,92 @@ StatisticsManager::ManagerStatisticsData StatisticsManager::getStatisticsData()
         return result;
     }
 
-    // 查询总买入和总卖出金额计算总盈亏
+    // 查询总买入和总卖出金额计算已实现盈亏（含交易费用）
     QSqlQuery profitQuery(m_dbManager->database());
     profitQuery.exec(
         "SELECT \
-                SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as total_buy, \
-                SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as total_sell \
+                SUM(CASE WHEN trade_type = '买入' THEN price * quantity + fee ELSE 0 END) as total_buy, \
+                SUM(CASE WHEN trade_type = '卖出' THEN price * quantity - fee ELSE 0 END) as total_sell \
          FROM `transaction`"
     );
 
+    double realizedProfit = 0.0;
     if (profitQuery.next()) {
         double totalBuy = profitQuery.value("total_buy").toDouble();
         double totalSell = profitQuery.value("total_sell").toDouble();
-        result.totalProfit = totalSell - totalBuy;
+        realizedProfit = totalSell - totalBuy;
     }
+
+    // 计算未实现盈亏（基于当前股价）
+    double unrealizedProfit = 0.0;
+    
+    // 查询所有股票
+    QSqlQuery stockQuery(m_dbManager->database());
+    stockQuery.exec("SELECT id, code, name, current_price FROM stock");
+    
+    while (stockQuery.next()) {
+        int stockId = stockQuery.value("id").toInt();
+        QString stockCode = stockQuery.value("code").toString();
+        QString stockName = stockQuery.value("name").toString();
+        double currentPrice = stockQuery.value("current_price").toDouble();
+        
+        // 计算该股票的总买入成本和股数
+        QSqlQuery costQuery(m_dbManager->database());
+        costQuery.prepare(
+            "SELECT \
+                    SUM(CASE WHEN trade_type = '买入' THEN price * quantity + fee ELSE 0 END) as total_buy_cost, \
+                    SUM(CASE WHEN trade_type = '买入' THEN quantity ELSE 0 END) as total_buy_quantity, \
+                    SUM(CASE WHEN trade_type = '卖出' THEN quantity ELSE 0 END) as total_sell_quantity \
+             FROM `transaction` \
+             WHERE stock_id = :stockId"
+        );
+        costQuery.bindValue(":stockId", stockId);
+        
+        if (costQuery.exec() && costQuery.next()) {
+            double totalBuyCost = costQuery.value("total_buy_cost").toDouble();
+            int totalBuyQuantity = costQuery.value("total_buy_quantity").toInt();
+            int totalSellQuantity = costQuery.value("total_sell_quantity").toInt();
+            
+            // 计算持仓股数
+            int holdingQuantity = totalBuyQuantity - totalSellQuantity;
+            holdingQuantity = qMax(holdingQuantity, 0);
+            
+            // 计算平均成本
+            double avgCost = 0.0;
+            if (totalBuyQuantity > 0) {
+                avgCost = totalBuyCost / totalBuyQuantity;
+            }
+            
+            // 计算该股票的未实现盈亏
+            double stockUnrealizedProfit = (currentPrice - avgCost) * holdingQuantity;
+            unrealizedProfit += stockUnrealizedProfit;
+            
+            // 保存每只股票的总盈亏（已实现+未实现）
+            // 先查询该股票的已实现盈亏（含交易费用）
+            QSqlQuery stockRealizedQuery(m_dbManager->database());
+            stockRealizedQuery.prepare(
+                "SELECT \
+                        SUM(CASE WHEN trade_type = '买入' THEN price * quantity + fee ELSE 0 END) as stock_buy, \
+                        SUM(CASE WHEN trade_type = '卖出' THEN price * quantity - fee ELSE 0 END) as stock_sell \
+                 FROM `transaction` \
+                 WHERE stock_id = :stockId"
+            );
+            stockRealizedQuery.bindValue(":stockId", stockId);
+            
+            double stockRealizedProfit = 0.0;
+            if (stockRealizedQuery.exec() && stockRealizedQuery.next()) {
+                double stockBuy = stockRealizedQuery.value("stock_buy").toDouble();
+                double stockSell = stockRealizedQuery.value("stock_sell").toDouble();
+                stockRealizedProfit = stockSell - stockBuy;
+            }
+            
+            double stockTotalProfit = stockRealizedProfit + stockUnrealizedProfit;
+            result.stockProfit.append(qMakePair(stockName, stockTotalProfit));
+        }
+    }
+    
+    // 总盈亏 = 已实现盈亏 + 未实现盈亏
+    result.totalProfit = realizedProfit + unrealizedProfit;
 
     // 计算总交易次数
     QSqlQuery countQuery(m_dbManager->database());
@@ -70,23 +142,11 @@ StatisticsManager::ManagerStatisticsData StatisticsManager::getStatisticsData()
         }
     }
 
-    // 查询股票盈亏数据
-    QSqlQuery query(m_dbManager->database());
-    query.exec(
-        "SELECT s.name, \
-                SUM(CASE WHEN t.trade_type = '卖出' THEN t.price * t.quantity ELSE 0 END) - \
-                SUM(CASE WHEN t.trade_type = '买入' THEN t.price * t.quantity ELSE 0 END) as profit \
-         FROM `transaction` t \
-         JOIN stock s ON t.stock_id = s.id \
-         GROUP BY t.stock_id \
-         ORDER BY profit DESC"
-    );
-
-    while (query.next()) {
-        QString stockName = query.value(0).toString();
-        double profit = query.value(1).toDouble();
-        result.stockProfit.append(qMakePair(stockName, profit));
-    }
+    // 股票盈亏数据已在前面计算未实现盈亏时添加
+    // 按盈亏金额降序排序
+    std::sort(result.stockProfit.begin(), result.stockProfit.end(), [](const QPair<QString, double>& a, const QPair<QString, double>& b) {
+        return a.second > b.second;
+    });
 
     return result;
 }
@@ -104,8 +164,8 @@ QList<MonthlyProfit> StatisticsManager::calculateMonthlyProfit()
     QSqlQuery query(m_dbManager->database());
     query.exec(
         "SELECT strftime('%Y-%m', trade_date) as month, "
-        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as buy_amount, "
-        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as sell_amount "
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity + fee ELSE 0 END) as buy_amount, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity - fee ELSE 0 END) as sell_amount "
         "FROM `transaction` "
         "GROUP BY month "
         "ORDER BY month DESC"
@@ -137,8 +197,8 @@ double StatisticsManager::calculateAnnualProfit(int year)
     QSqlQuery query(m_dbManager->database());
     if (query.exec(
         QString("SELECT "
-        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as buy_amount, "
-        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as sell_amount "
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity + fee ELSE 0 END) as buy_amount, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity - fee ELSE 0 END) as sell_amount "
         "FROM `transaction` "
         "WHERE trade_date LIKE '%1%'").arg(yearStr)
     ) && query.next()) {
@@ -219,8 +279,8 @@ double StatisticsManager::calculateTotalProfitRate()
     QSqlQuery query(m_dbManager->database());
     if (query.exec(
         "SELECT "
-        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as total_buy, "
-        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as total_sell "
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity + fee ELSE 0 END) as total_buy, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity - fee ELSE 0 END) as total_sell "
         "FROM `transaction`"
     ) && query.next()) {
         double totalBuy = query.value("total_buy").toDouble();
@@ -247,8 +307,8 @@ double StatisticsManager::calculateStockProfitRate(int stockId)
     QSqlQuery query(m_dbManager->database());
     query.prepare(
         "SELECT "
-        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity ELSE 0 END) as total_buy, "
-        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity ELSE 0 END) as total_sell "
+        "SUM(CASE WHEN trade_type = '买入' THEN price * quantity + fee ELSE 0 END) as total_buy, "
+        "SUM(CASE WHEN trade_type = '卖出' THEN price * quantity - fee ELSE 0 END) as total_sell "
         "FROM `transaction` "
         "WHERE stock_id = :stockId"
     );
