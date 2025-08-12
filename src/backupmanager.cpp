@@ -26,17 +26,14 @@ bool BackupManager::createBackup(const QString &backupPath)
     QString backupFile = backupPath.isEmpty() ? generateBackupFileName() : backupPath;
 
     // 关闭数据库连接
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlDatabase db = QSqlDatabase::database(m_dbManager->getConnectionName());
     bool wasOpen = db.isOpen();
     if (wasOpen) {
         db.close();
     }
 
     // 复制数据库文件
-    QString dbPath = qgetenv("DATABASE_PATH");
-    if (dbPath.isEmpty()) {
-        dbPath = "stock_trading.db";
-    }
+    QString dbPath = m_dbManager->getDatabasePath();
 
     QFile sourceFile(dbPath);
     bool success = sourceFile.copy(backupFile);
@@ -68,17 +65,14 @@ bool BackupManager::restoreBackup(const QString &backupPath)
     }
 
     // 关闭数据库连接
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlDatabase db = QSqlDatabase::database(m_dbManager->getConnectionName());
     bool wasOpen = db.isOpen();
     if (wasOpen) {
         db.close();
     }
 
-    // 复制备份文件到数据库路径
-    QString dbPath = qgetenv("DATABASE_PATH");
-    if (dbPath.isEmpty()) {
-        dbPath = "stock_trading.db";
-    }
+    // 删除现有的数据库文件
+    QString dbPath = m_dbManager->getDatabasePath();
 
     // 先删除原数据库文件
     QFile::remove(dbPath);

@@ -106,20 +106,19 @@ QStandardItemModel* StockManager::getStockModel()
     qDebug() << "股票数量: " << stocks.size();
 
     // 创建标准项模型
-    QStandardItemModel* model = new QStandardItemModel(stocks.size(), 11, this);
+    QStandardItemModel* model = new QStandardItemModel(stocks.size(), 10, this);
 
     // 设置列标题
     model->setHeaderData(0, Qt::Horizontal, tr("ID"));
     model->setHeaderData(1, Qt::Horizontal, tr("代码"));
     model->setHeaderData(2, Qt::Horizontal, tr("名称"));
     model->setHeaderData(3, Qt::Horizontal, tr("市场"));
-    model->setHeaderData(4, Qt::Horizontal, tr("板块"));
-    model->setHeaderData(5, Qt::Horizontal, tr("行业"));
-    model->setHeaderData(6, Qt::Horizontal, tr("概念"));
-    model->setHeaderData(7, Qt::Horizontal, tr("股价"));
-    model->setHeaderData(8, Qt::Horizontal, tr("持仓股数"));
-    model->setHeaderData(9, Qt::Horizontal, tr("持仓平均成本"));
-    model->setHeaderData(10, Qt::Horizontal, tr("盈亏金额"));
+    model->setHeaderData(4, Qt::Horizontal, tr("行业"));
+    model->setHeaderData(5, Qt::Horizontal, tr("概念"));
+    model->setHeaderData(6, Qt::Horizontal, tr("股价"));
+    model->setHeaderData(7, Qt::Horizontal, tr("持仓股数"));
+    model->setHeaderData(8, Qt::Horizontal, tr("持仓平均成本"));
+    model->setHeaderData(9, Qt::Horizontal, tr("盈亏金额"));
 
     // 填充模型数据
     qDebug() << "开始填充模型数据，共 " << stocks.size() << " 行";
@@ -132,9 +131,8 @@ QStandardItemModel* StockManager::getStockModel()
         model->setItem(row, 1, new QStandardItem(stock.code));
         model->setItem(row, 2, new QStandardItem(stock.name));
         model->setItem(row, 3, new QStandardItem(stock.market));
-        model->setItem(row, 4, new QStandardItem("")); // StockInfo中没有sector成员，使用空字符串
-        model->setItem(row, 5, new QStandardItem(stock.industry));
-        model->setItem(row, 6, new QStandardItem(stock.concept));
+        model->setItem(row, 4, new QStandardItem(stock.industry));
+        model->setItem(row, 5, new QStandardItem(stock.concept));
 
         // 计算并设置持仓信息
         calculateAndSetHoldingInfo(model, row, stock.id, stock.currentPrice);
@@ -223,10 +221,10 @@ void StockManager::calculateAndSetHoldingInfo(QStandardItemModel* model, int row
             return;
         }
 
-        model->setItem(row, 7, new QStandardItem(QString::number(currentPrice, 'f', 2)));
-        model->setItem(row, 8, new QStandardItem("0"));
+        model->setItem(row, 6, new QStandardItem(QString::number(currentPrice, 'f', 2)));
+        model->setItem(row, 7, new QStandardItem("0"));
+        model->setItem(row, 8, new QStandardItem("0.00"));
         model->setItem(row, 9, new QStandardItem("0.00"));
-        model->setItem(row, 10, new QStandardItem("0.00"));
         return;
     }
 
@@ -286,10 +284,10 @@ void StockManager::calculateAndSetHoldingInfo(QStandardItemModel* model, int row
     qDebug() << "当前股价: " << currentPrice << "，总盈亏金额: " << totalProfitLoss;
 
     // 设置计算结果到模型中
-    model->setItem(row, 7, new QStandardItem(QString::number(currentPrice, 'f', 2)));
-    model->setItem(row, 8, new QStandardItem(QString::number(holdingQuantity)));
-    model->setItem(row, 9, new QStandardItem(QString::number(avgCost, 'f', 2)));
-    model->setItem(row, 10, new QStandardItem(QString::number(totalProfitLoss, 'f', 2)));
+    model->setItem(row, 6, new QStandardItem(QString::number(currentPrice, 'f', 2)));
+    model->setItem(row, 7, new QStandardItem(QString::number(holdingQuantity)));
+    model->setItem(row, 8, new QStandardItem(QString::number(avgCost, 'f', 2)));
+    model->setItem(row, 9, new QStandardItem(QString::number(totalProfitLoss, 'f', 2)));
 
     qDebug() << "设置持仓信息成功";
 }

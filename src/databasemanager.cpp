@@ -27,6 +27,16 @@ DatabaseManager::~DatabaseManager()
     }
 }
 
+QString DatabaseManager::getDatabasePath() const
+{
+    return m_databasePath;
+}
+
+QString DatabaseManager::getConnectionName() const
+{
+    return m_connectionName;
+}
+
 bool DatabaseManager::initialize()
 {
     // 检查连接是否已存在，如果存在则先移除

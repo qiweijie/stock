@@ -146,6 +146,12 @@ public:
 
     // 检查数据库是否打开
     bool isDatabaseOpen() const;
+
+    // 获取数据库路径
+    QString getDatabasePath() const;
+
+    // 获取数据库连接名
+    QString getConnectionName() const;
 };
 
 #endif // DATABASEMANAGER_H

@@ -197,6 +197,9 @@ void MainWindow::initUI()
     userLayout->addStretch();
 
     m_tabWidget->addTab(m_userWidget, "用户设置");
+
+    // 隐藏统计分析标签页
+    m_tabWidget->tabBar()->setTabVisible(2, false);
 }
 
 void MainWindow::initMenuBar()
@@ -251,6 +254,7 @@ void MainWindow::initMenuBar()
     // 视图菜单
     QMenu *viewMenu = menuBar->addMenu("视图");
     QAction *statisticsAction = new QAction("统计分析", this);
+    statisticsAction->setEnabled(false); // 禁用统计分析菜单项
     connect(statisticsAction, &QAction::triggered, this, &MainWindow::onViewStatistics);
     viewMenu->addAction(statisticsAction);
 

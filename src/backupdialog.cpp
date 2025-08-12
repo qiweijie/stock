@@ -12,6 +12,8 @@ BackupDialog::BackupDialog(QWidget *parent) :
 {
     ui->setupUi(this);
     connect(ui->browseButton, &QPushButton::clicked, this, &BackupDialog::onBrowseButtonClicked);
+    connect(ui->buttonBox, &QDialogButtonBox::accepted, this, &BackupDialog::onButtonBox_accepted);
+    connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &BackupDialog::onButtonBox_rejected);
 }
 
 BackupDialog::~BackupDialog()
@@ -48,4 +50,18 @@ void BackupDialog::onBrowseButtonClicked()
     if (!m_backupPath.isEmpty()) {
         ui->pathLineEdit->setText(m_backupPath);
     }
+}
+
+void BackupDialog::onButtonBox_accepted()
+{
+    if (m_backupPath.isEmpty()) {
+        QMessageBox::warning(this, "警告", "请选择文件路径");
+        return;
+    }
+    accept();
+}
+
+void BackupDialog::onButtonBox_rejected()
+{
+    reject();
 }

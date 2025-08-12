@@ -26,6 +26,8 @@ public:
 
 private slots:
     void onBrowseButtonClicked();
+    void onButtonBox_accepted();
+    void onButtonBox_rejected();
 
 private:
     Ui::BackupDialog *ui;

@@ -11,6 +11,10 @@ StockDialog::StockDialog(bool mode, int stockId, QWidget *parent)
 {
     ui->setupUi(this);
 
+    // 手动连接信号槽
+    connect(ui->okButton, &QPushButton::clicked, this, &StockDialog::on_okButton_clicked);
+    connect(ui->cancelButton, &QPushButton::clicked, this, &StockDialog::on_cancelButton_clicked);
+
     // 根据模式设置窗口标题
     if (m_isEditMode) {
         setWindowTitle("编辑股票");
