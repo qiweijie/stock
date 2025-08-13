@@ -1,9 +1,8 @@
-#include "../include/mainwindow.h"
+#include "mainwindow.h"
+#include "ui_mainwindow.h"
 #include "../include/stockdialog.h"
 #include "../include/transactiondialog.h"
 #include "../include/statisticsdialog.h"
-#include "../include/backupdialog.h"
-#include "../include/userdialog.h"
 
 #include <QMessageBox>
 #include <QDateTime>
@@ -21,6 +20,7 @@
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
+      ui(new Ui::MainWindow),
       m_noDataTextItem(nullptr)
 {
     // 初始化数据库管理器
@@ -34,11 +34,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_stockManager = new StockManager(m_dbManager);
     m_transactionManager = new TransactionManager(m_dbManager);
     m_statisticsManager = new StatisticsManager(m_dbManager);
-    m_backupManager = new BackupManager(m_dbManager);
-    m_userManager = new UserManager(m_dbManager);
 
     // 初始化UI
-    initUI();
+    ui->setupUi(this);
     initMenuBar();
     initStatusBar();
     initConnections();
@@ -49,6 +47,9 @@ MainWindow::MainWindow(QWidget *parent)
     // 设置窗口属性
     setWindowTitle("股票交易记录软件");
     resize(1024, 768);
+
+    // 默认显示交易记录页面
+    ui->contentStackedWidget->setCurrentWidget(ui->transactionPage);
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -67,6 +68,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
 MainWindow::~MainWindow()
 {
+    delete ui;
     // 清理图表资源
     delete m_chartView;
     delete m_chart;
@@ -76,130 +78,7 @@ MainWindow::~MainWindow()
     delete m_stockManager;
     delete m_transactionManager;
     delete m_statisticsManager;
-    delete m_backupManager;
-    delete m_userManager;
     delete m_dbManager;
-}
-
-void MainWindow::initUI()
-{
-    // 创建主布局
-    QWidget *centralWidget = new QWidget(this);
-    setCentralWidget(centralWidget);
-    QVBoxLayout *mainLayout = new QVBoxLayout(centralWidget);
-
-    // 创建标签页控件
-    m_tabWidget = new QTabWidget(this);
-    mainLayout->addWidget(m_tabWidget);
-
-    // 股票信息标签页
-    QWidget *stockWidget = new QWidget(this);
-    QVBoxLayout *stockLayout = new QVBoxLayout(stockWidget);
-
-    // 股票表格视图
-    m_stockTableView = new QTableView(this);
-    m_stockTableView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_stockTableView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_stockTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    stockLayout->addWidget(m_stockTableView);
-
-    // 股票操作按钮
-    QHBoxLayout *stockBtnLayout = new QHBoxLayout();
-    QPushButton *newStockBtn = new QPushButton("添加股票");
-    QPushButton *editStockBtn = new QPushButton("编辑股票");
-    QPushButton *deleteStockBtn = new QPushButton("删除股票");
-
-    connect(newStockBtn, &QPushButton::clicked, this, &MainWindow::onNewStock);
-    connect(editStockBtn, &QPushButton::clicked, this, &MainWindow::onEditStock);
-    connect(deleteStockBtn, &QPushButton::clicked, this, &MainWindow::onDeleteStock);
-
-    stockBtnLayout->addWidget(newStockBtn);
-    stockBtnLayout->addWidget(editStockBtn);
-    stockBtnLayout->addWidget(deleteStockBtn);
-    stockBtnLayout->addStretch();
-    stockLayout->addLayout(stockBtnLayout);
-
-    m_tabWidget->addTab(stockWidget, "股票信息");
-
-    // 交易记录标签页
-    QWidget *transactionWidget = new QWidget(this);
-    QVBoxLayout *transactionLayout = new QVBoxLayout(transactionWidget);
-
-    // 交易表格视图
-    m_transactionTableView = new QTableView(this);
-    m_transactionTableView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_transactionTableView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    transactionLayout->addWidget(m_transactionTableView);
-
-    // 交易操作按钮
-    QHBoxLayout *transactionBtnLayout = new QHBoxLayout();
-    QPushButton *newTransactionBtn = new QPushButton("添加交易");
-    QPushButton *editTransactionBtn = new QPushButton("编辑交易");
-    QPushButton *deleteTransactionBtn = new QPushButton("删除交易");
-
-    connect(newTransactionBtn, &QPushButton::clicked, this, &MainWindow::onNewTransaction);
-    connect(editTransactionBtn, &QPushButton::clicked, this, &MainWindow::onEditTransaction);
-    connect(deleteTransactionBtn, &QPushButton::clicked, this, &MainWindow::onDeleteTransaction);
-
-    transactionBtnLayout->addWidget(newTransactionBtn);
-    transactionBtnLayout->addWidget(editTransactionBtn);
-    transactionBtnLayout->addWidget(deleteTransactionBtn);
-    transactionBtnLayout->addStretch();
-    transactionLayout->addLayout(transactionBtnLayout);
-
-    m_tabWidget->addTab(transactionWidget, "交易记录");
-
-    // 统计分析标签页
-    m_statisticsWidget = new QWidget(this);
-    QVBoxLayout *statisticsLayout = new QVBoxLayout(m_statisticsWidget);
-
-    // 创建图表视图
-    m_chart = new QChart();
-    m_chartView = new QChartView(m_chart);
-    m_chartView->setRenderHint(QPainter::Antialiasing);
-    statisticsLayout->addWidget(m_chartView);
-
-    // 统计按钮
-    QPushButton *viewStatisticsBtn = new QPushButton("详细统计");
-    connect(viewStatisticsBtn, &QPushButton::clicked, this, &MainWindow::onViewStatistics);
-    statisticsLayout->addWidget(viewStatisticsBtn);
-
-    m_tabWidget->addTab(m_statisticsWidget, "统计分析");
-
-    // 初始化统计图表数据
-    updateStatisticsChart();
-
-    // 数据备份标签页
-    m_backupWidget = new QWidget(this);
-    QVBoxLayout *backupLayout = new QVBoxLayout(m_backupWidget);
-
-    QPushButton *backupBtn = new QPushButton("备份数据");
-    QPushButton *restoreBtn = new QPushButton("恢复数据");
-
-    connect(backupBtn, &QPushButton::clicked, this, &MainWindow::onBackupData);
-    connect(restoreBtn, &QPushButton::clicked, this, &MainWindow::onRestoreData);
-
-    backupLayout->addWidget(backupBtn);
-    backupLayout->addWidget(restoreBtn);
-    backupLayout->addStretch();
-
-    m_tabWidget->addTab(m_backupWidget, "数据备份");
-
-    // 用户设置标签页
-    m_userWidget = new QWidget(this);
-    QVBoxLayout *userLayout = new QVBoxLayout(m_userWidget);
-
-    QPushButton *userSettingsBtn = new QPushButton("用户设置");
-    connect(userSettingsBtn, &QPushButton::clicked, this, &MainWindow::onUserSettings);
-
-    userLayout->addWidget(userSettingsBtn);
-    userLayout->addStretch();
-
-    m_tabWidget->addTab(m_userWidget, "用户设置");
-
-    // 隐藏统计分析标签页
-    m_tabWidget->tabBar()->setTabVisible(2, false);
 }
 
 void MainWindow::initMenuBar()
@@ -211,21 +90,14 @@ void MainWindow::initMenuBar()
     QMenu *fileMenu = menuBar->addMenu("文件");
     QAction *newStockAction = new QAction("新建股票", this);
     QAction *newTransactionAction = new QAction("新建交易", this);
-    QAction *backupAction = new QAction("备份数据", this);
-    QAction *restoreAction = new QAction("恢复数据", this);
     QAction *exitAction = new QAction("退出", this);
 
     connect(newStockAction, &QAction::triggered, this, &MainWindow::onNewStock);
     connect(newTransactionAction, &QAction::triggered, this, &MainWindow::onNewTransaction);
-    connect(backupAction, &QAction::triggered, this, &MainWindow::onBackupData);
-    connect(restoreAction, &QAction::triggered, this, &MainWindow::onRestoreData);
     connect(exitAction, &QAction::triggered, this, &MainWindow::onExit);
 
     fileMenu->addAction(newStockAction);
     fileMenu->addAction(newTransactionAction);
-    fileMenu->addSeparator();
-    fileMenu->addAction(backupAction);
-    fileMenu->addAction(restoreAction);
     fileMenu->addSeparator();
     fileMenu->addAction(exitAction);
 
@@ -235,26 +107,21 @@ void MainWindow::initMenuBar()
     QAction *deleteStockAction = new QAction("删除股票", this);
     QAction *editTransactionAction = new QAction("编辑交易", this);
     QAction *deleteTransactionAction = new QAction("删除交易", this);
-    QAction *userSettingsAction = new QAction("用户设置", this);
 
     connect(editStockAction, &QAction::triggered, this, &MainWindow::onEditStock);
     connect(deleteStockAction, &QAction::triggered, this, &MainWindow::onDeleteStock);
     connect(editTransactionAction, &QAction::triggered, this, &MainWindow::onEditTransaction);
     connect(deleteTransactionAction, &QAction::triggered, this, &MainWindow::onDeleteTransaction);
-    connect(userSettingsAction, &QAction::triggered, this, &MainWindow::onUserSettings);
 
     editMenu->addAction(editStockAction);
     editMenu->addAction(deleteStockAction);
     editMenu->addSeparator();
     editMenu->addAction(editTransactionAction);
     editMenu->addAction(deleteTransactionAction);
-    editMenu->addSeparator();
-    editMenu->addAction(userSettingsAction);
 
     // 视图菜单
     QMenu *viewMenu = menuBar->addMenu("视图");
     QAction *statisticsAction = new QAction("统计分析", this);
-    statisticsAction->setEnabled(false); // 禁用统计分析菜单项
     connect(statisticsAction, &QAction::triggered, this, &MainWindow::onViewStatistics);
     viewMenu->addAction(statisticsAction);
 
@@ -263,6 +130,54 @@ void MainWindow::initMenuBar()
     QAction *aboutAction = new QAction("关于", this);
     connect(aboutAction, &QAction::triggered, this, &MainWindow::onAbout);
     helpMenu->addAction(aboutAction);
+}
+
+void MainWindow::initConnections()
+{
+    // 连接导航按钮点击事件
+    connect(ui->transactionNavButton, &QPushButton::clicked, this, [this]() {
+        ui->contentStackedWidget->setCurrentWidget(ui->transactionPage);
+        ui->transactionNavButton->setChecked(true);
+        ui->stockNavButton->setChecked(false);
+        ui->statisticsNavButton->setChecked(false);
+    });
+
+    connect(ui->stockNavButton, &QPushButton::clicked, this, [this]() {
+        ui->contentStackedWidget->setCurrentWidget(ui->stockPage);
+        ui->transactionNavButton->setChecked(false);
+        ui->stockNavButton->setChecked(true);
+        ui->statisticsNavButton->setChecked(false);
+        loadStockData();
+    });
+
+    connect(ui->statisticsNavButton, &QPushButton::clicked, this, [this]() {
+        ui->contentStackedWidget->setCurrentWidget(ui->statisticsPage);
+        ui->transactionNavButton->setChecked(false);
+        ui->stockNavButton->setChecked(false);
+        ui->statisticsNavButton->setChecked(true);
+        updateStatisticsChart();
+    });
+
+    // 连接交易记录操作按钮
+    connect(ui->addTransactionButton, &QPushButton::clicked, this, &MainWindow::onNewTransaction);
+    connect(ui->editTransactionButton, &QPushButton::clicked, this, &MainWindow::onEditTransaction);
+    connect(ui->deleteTransactionButton, &QPushButton::clicked, this, &MainWindow::onDeleteTransaction);
+    connect(ui->searchButton, &QPushButton::clicked, this, &MainWindow::onSearchTransaction);
+
+    // 连接股票管理操作按钮
+    connect(ui->addStockButton, &QPushButton::clicked, this, &MainWindow::onNewStock);
+    connect(ui->editStockButton, &QPushButton::clicked, this, &MainWindow::onEditStock);
+    connect(ui->deleteStockButton, &QPushButton::clicked, this, &MainWindow::onDeleteStock);
+    connect(ui->stockSearchButton, &QPushButton::clicked, this, &MainWindow::onSearchStock);
+
+    // 连接数据更新信号
+    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onStockDataUpdated);
+    connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
+    connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
+    // 股票数据更新时也更新统计图表
+    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
+    // 股票数据更新时也更新交易记录
+    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
 }
 
 void MainWindow::initStatusBar()
@@ -287,22 +202,21 @@ void MainWindow::initStatusBar()
     timer->start(1000); // 每秒更新一次
 }
 
-void MainWindow::initConnections()
-{
-    // 连接信号槽，当交易记录变化时更新统计图表
-    connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
-    // 股票数据更新时也更新统计图表
-    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
-
-    // 连接数据更新信号
-    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onStockDataUpdated);
-    // 股票数据更新时也更新交易记录
-    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
-    connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
-}
-
 void MainWindow::updateStatisticsChart()
 {
+    // 初始化图表（如果不存在）
+    if (!m_chart) {
+        m_chart = new QChart();
+    }
+    if (!m_chartView) {
+        m_chartView = new QChartView(m_chart);
+        m_chartView->setRenderHint(QPainter::Antialiasing);
+
+        // 将图表视图添加到UI
+        QVBoxLayout *layout = new QVBoxLayout(ui->profitChartView);
+        layout->addWidget(m_chartView);
+    }
+
     // 清除旧图表数据并释放内存
     while (!m_chart->series().isEmpty()) {
         QAbstractSeries *series = m_chart->series().takeFirst();
@@ -327,50 +241,18 @@ void MainWindow::updateStatisticsChart()
         return;
     }
 
-    // 从统计管理器获取股票盈亏数据
-    StatisticsManager::ManagerStatisticsData statsData = m_statisticsManager->getStatisticsData();
+    // 从统计管理器获取月度利润数据
+    QList<MonthlyProfit> monthlyProfits = m_statisticsManager->calculateMonthlyProfit();
+    bool hasData = !monthlyProfits.isEmpty();
 
-    // 创建柱状图
-    QBarSet *set = new QBarSet("股票盈亏");
-    QStringList categories;
-    bool hasData = false;
-
-    // 填充数据
-    if (!statsData.stockProfit.isEmpty()) {
-        for (const auto &stockProfit : statsData.stockProfit) {
-            *set << stockProfit.second;
-            categories << stockProfit.first;
-            hasData = true;
-        }
+    // 转换为图表需要的格式
+    QMap<QString, double> profitByMonth;
+    for (const auto &item : monthlyProfits) {
+        profitByMonth[item.month] = item.profit;
     }
 
     // 如果没有数据，显示提示信息
     if (!hasData) {
-        delete set; // 释放内存
-        
-        // 清理现有图表资源
-        while (!m_chart->series().isEmpty()) {
-            QAbstractSeries *series = m_chart->series().takeFirst();
-            m_chart->removeSeries(series);
-            delete series;
-        }
-        if (m_chart->axisX()) {
-            QAbstractAxis *axisX = m_chart->axisX();
-            m_chart->removeAxis(axisX);
-            delete axisX;
-        }
-        if (m_chart->axisY()) {
-            QAbstractAxis *axisY = m_chart->axisY();
-            m_chart->removeAxis(axisY);
-            delete axisY;
-        }
-
-        // 确保m_chart有效
-        if (!m_chart) {
-            qWarning() << "警告: m_chart为空，无法更新统计图表";
-            return;
-        }
-
         // 清理现有的无数据提示文本
         if (m_noDataTextItem) {
             if (m_chart->scene() && m_chart->scene()->items().contains(m_noDataTextItem)) {
@@ -379,97 +261,201 @@ void MainWindow::updateStatisticsChart()
             delete m_noDataTextItem;
             m_noDataTextItem = nullptr;
         }
-        m_chart->setTitle("股票盈亏统计");
-        return;
-    }
-
-    QBarSeries *series = new QBarSeries();
-    series->append(set);
-    
-    // 检查series是否有效且包含数据
-    if (series->count() > 0 && set->count() > 0) {
-        m_chart->addSeries(series);
-    } else {
-        delete series;
-        delete set;
-        qWarning() << "警告: 图表数据无效，未添加到图表";
 
         // 创建无数据提示文本
-        m_noDataTextItem = new QGraphicsTextItem("没有可用的交易数据");
-        if (!m_noDataTextItem) {
-            qWarning() << "警告: 无法创建无数据提示文本";
-            return;
+        m_noDataTextItem = new QGraphicsSimpleTextItem("暂无交易数据");
+        if (m_noDataTextItem) {
+            QFont font = m_noDataTextItem->font();
+            font.setPointSize(16);
+            m_noDataTextItem->setFont(font);
+
+            // 如果scene已存在，直接添加文本项
+            if (m_chart->scene()) {
+                // 添加文本项并居中
+                m_noDataTextItem->setPos(m_chart->scene()->sceneRect().center() - m_noDataTextItem->boundingRect().center());
+                m_chart->scene()->addItem(m_noDataTextItem);
+            } else {
+                // 如果scene不存在，安装事件过滤器等待scene创建
+                m_chart->installEventFilter(this);
+            }
         }
 
-        QFont font = m_noDataTextItem->font();
-        font.setPointSize(12);
-        m_noDataTextItem->setFont(font);
-        m_noDataTextItem->setData(0, QVariant::fromValue(true)); // 标记为特殊项
-
-        // 如果scene已存在，直接添加文本项
-        if (m_chart->scene()) {
-            // 添加文本项并居中
-            m_noDataTextItem->setPos(m_chart->scene()->sceneRect().center() - m_noDataTextItem->boundingRect().center());
-            m_chart->scene()->addItem(m_noDataTextItem);
-        } else {
-            // 如果scene不存在，安装事件过滤器等待scene创建
-            m_chart->installEventFilter(this);
-        }
+        m_chart->setTitle("月度利润统计");
         return;
     }
 
-    // 设置坐标轴
-    if (categories.isEmpty()) {
-        qWarning() << "警告: 分类数据为空，无法设置X轴";        
-        delete series;
-        delete set;
-        return;
+    // 删除无数据提示
+    if (m_noDataTextItem) {
+        if (m_chart->scene() && m_chart->scene()->items().contains(m_noDataTextItem)) {
+            m_chart->scene()->removeItem(m_noDataTextItem);
+        }
+        delete m_noDataTextItem;
+        m_noDataTextItem = nullptr;
     }
 
+    // 创建柱状图
+    QBarSet *set = new QBarSet("月度利润");
+    QBarSeries *series = new QBarSeries();
+    series->append(set);
+    m_chart->addSeries(series);
+
+    // 设置分类轴
     QBarCategoryAxis *axisX = new QBarCategoryAxis();
-    axisX->append(categories);
     m_chart->addAxis(axisX, Qt::AlignBottom);
     series->attachAxis(axisX);
 
+    // 设置值轴
     QValueAxis *axisY = new QValueAxis();
     m_chart->addAxis(axisY, Qt::AlignLeft);
     series->attachAxis(axisY);
 
+    // 填充数据
+    double maxProfit = 0;
+    double minProfit = 0;
+    for (auto it = profitByMonth.begin(); it != profitByMonth.end(); ++it) {
+        const QString &month = it.key();
+        double profit = it.value();
+
+        set->append(profit);
+        axisX->append(month);
+
+        maxProfit = qMax(maxProfit, profit);
+        minProfit = qMin(minProfit, profit);
+    }
+
+    // 设置Y轴范围
+    double range = qMax(qAbs(maxProfit), qAbs(minProfit)) * 1.2;
+    axisY->setRange(-range, range);
+
     // 设置图表标题
-    m_chart->setTitle("股票盈亏统计");
+    m_chart->setTitle("月度利润统计");
 }
 
 void MainWindow::loadData()
 {
+    // 加载交易数据
+    loadTransactionData();
+}
+
+void MainWindow::loadStockData()
+{
     // 加载股票数据
     QStandardItemModel *stockModel = m_stockManager->getStockModel();
-    m_stockTableView->setModel(stockModel);
+    ui->stockTableView->setModel(stockModel);
 
     // 调整股票表格列宽，确保所有列都能显示
     for (int i = 0; i < stockModel->columnCount(); ++i) {
-        m_stockTableView->resizeColumnToContents(i);
+        ui->stockTableView->resizeColumnToContents(i);
     }
+}
 
+void MainWindow::loadTransactionData()
+{
     // 加载交易数据
     QSqlQueryModel *transactionModel = m_transactionManager->getTransactionModel();
-    m_transactionTableView->setModel(transactionModel);
+    ui->transactionTableView->setModel(transactionModel);
 
     // 设置列标题
     transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
     transactionModel->setHeaderData(1, Qt::Horizontal, "股票代码");
     transactionModel->setHeaderData(2, Qt::Horizontal, "股票名称");
-    transactionModel->setHeaderData(3, Qt::Horizontal, "股价");
-    transactionModel->setHeaderData(4, Qt::Horizontal, "交易类型");
-    transactionModel->setHeaderData(5, Qt::Horizontal, "交易日期");
-    transactionModel->setHeaderData(6, Qt::Horizontal, "价格");
-    transactionModel->setHeaderData(7, Qt::Horizontal, "数量");
-    transactionModel->setHeaderData(8, Qt::Horizontal, "费用");
-    transactionModel->setHeaderData(9, Qt::Horizontal, "总金额");
+    transactionModel->setHeaderData(3, Qt::Horizontal, "交易类型");
+    transactionModel->setHeaderData(4, Qt::Horizontal, "交易日期");
+    transactionModel->setHeaderData(5, Qt::Horizontal, "价格");
+    transactionModel->setHeaderData(6, Qt::Horizontal, "数量");
+    transactionModel->setHeaderData(7, Qt::Horizontal, "费用");
+    transactionModel->setHeaderData(8, Qt::Horizontal, "总金额");
+
+    // 为日期列设置格式化显示
+    for (int row = 0; row < transactionModel->rowCount(); ++row) {
+        QModelIndex index = transactionModel->index(row, 4); // 交易日期列
+        QDateTime dateTime = transactionModel->data(index).toDateTime();
+        if (dateTime.isValid()) {
+            transactionModel->setData(index, dateTime.toString("yyyy-MM-dd HH:mm:ss"));
+        }
+    }
+
+    // 格式化交易类型显示
+    for (int row = 0; row < transactionModel->rowCount(); ++row) {
+        QModelIndex index = transactionModel->index(row, 3); // 交易类型列
+        QString tradeType = transactionModel->data(index).toString();
+        // 确保交易类型正确显示
+        if (tradeType != "买入" && tradeType != "卖出") {
+            // 如果交易类型不是"买入"或"卖出"，尝试从数据库重新获取
+            QSqlQuery query(m_dbManager->database());
+            int transactionId = transactionModel->data(transactionModel->index(row, 0)).toInt();
+            query.prepare("SELECT trade_type FROM `transaction` WHERE id = :id");
+            query.bindValue(":id", transactionId);
+            if (query.exec() && query.next()) {
+                QString actualTradeType = query.value(0).toString();
+                transactionModel->setData(index, actualTradeType);
+            } else {
+                transactionModel->setData(index, "未知");
+            }
+        }
+    }
+
+    // 优化显示
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
 
     // 调整交易表格列宽
     for (int i = 0; i < transactionModel->columnCount(); ++i) {
-        m_transactionTableView->resizeColumnToContents(i);
+        ui->transactionTableView->resizeColumnToContents(i);
+
+    // 连接搜索框信号
+    connect(ui->searchLineEdit, &QLineEdit::textChanged, this, &MainWindow::onSearchTransaction);    }
+}
+
+void MainWindow::onSearchTransaction()
+{
+    QString keyword = ui->searchLineEdit->text();
+    // 实现搜索功能
+    QList<Transaction> transactions = m_transactionManager->searchTransactions(keyword);
+
+    // 创建模型并设置表头
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 9, this);
+    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额"});
+
+    // 填充数据
+    for (int row = 0; row < transactions.size(); ++row) {
+        const Transaction &t = transactions[row];
+        model->setItem(row, 0, new QStandardItem(QString::number(t.id)));
+        model->setItem(row, 1, new QStandardItem(t.stockCode));
+        model->setItem(row, 2, new QStandardItem(t.stockName));
+        model->setItem(row, 3, new QStandardItem(t.transactionType));
+        model->setItem(row, 4, new QStandardItem(t.transactionDate.toString("yyyy-MM-dd HH:mm:ss")));
+        model->setItem(row, 5, new QStandardItem(QString::number(t.price, 'f', 2)));
+        model->setItem(row, 6, new QStandardItem(QString::number(t.quantity)));
+        model->setItem(row, 7, new QStandardItem(QString::number(t.fee, 'f', 2)));
+        model->setItem(row, 8, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
     }
+
+    ui->transactionTableView->setModel(model);
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+}
+
+void MainWindow::onSearchStock()
+{
+    QString keyword = ui->stockSearchLineEdit->text();
+    // 实现搜索功能
+    QVector<StockInfo> stocks = m_stockManager->searchStocks(keyword);
+
+    // 创建模型并设置表头
+    QStandardItemModel *model = new QStandardItemModel(stocks.size(), 5, this);
+    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "当前价格", "行业"});
+
+    // 填充数据
+    for (int row = 0; row < stocks.size(); ++row) {
+        const StockInfo &s = stocks[row];
+        model->setItem(row, 0, new QStandardItem(QString::number(s.id)));
+        model->setItem(row, 1, new QStandardItem(s.code));
+        model->setItem(row, 2, new QStandardItem(s.name));
+        model->setItem(row, 3, new QStandardItem(QString::number(s.currentPrice, 'f', 2)));
+        model->setItem(row, 4, new QStandardItem(s.industry));
+    }
+
+    ui->stockTableView->setModel(model);
+    ui->stockTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
 }
 
 void MainWindow::onNewStock()
@@ -486,14 +472,14 @@ void MainWindow::onNewStock()
 
 void MainWindow::onEditStock()
 {
-    QModelIndexList indexes = m_stockTableView->selectionModel()->selectedRows();
+    QModelIndexList indexes = ui->stockTableView->selectionModel()->selectedRows();
     if (indexes.isEmpty()) {
         QMessageBox::information(this, "提示", "请先选择要编辑的股票");
         return;
     }
 
     int row = indexes.first().row();
-    int id = m_stockTableView->model()->data(m_stockTableView->model()->index(row, 0)).toInt();
+    int id = ui->stockTableView->model()->data(ui->stockTableView->model()->index(row, 0)).toInt();
 
     StockInfo stock = m_stockManager->getStockById(id);
     StockDialog dialog(true, id, this);
@@ -510,15 +496,15 @@ void MainWindow::onEditStock()
 
 void MainWindow::onDeleteStock()
 {
-    QModelIndexList indexes = m_stockTableView->selectionModel()->selectedRows();
+    QModelIndexList indexes = ui->stockTableView->selectionModel()->selectedRows();
     if (indexes.isEmpty()) {
         QMessageBox::information(this, "提示", "请先选择要删除的股票");
         return;
     }
 
     int row = indexes.first().row();
-    int id = m_stockTableView->model()->data(m_stockTableView->model()->index(row, 0)).toInt();
-    QString name = m_stockTableView->model()->data(m_stockTableView->model()->index(row, 2)).toString();
+    int id = ui->stockTableView->model()->data(ui->stockTableView->model()->index(row, 0)).toInt();
+    QString name = ui->stockTableView->model()->data(ui->stockTableView->model()->index(row, 2)).toString();
 
     if (QMessageBox::question(this, "确认", QString("确定要删除股票'%1'吗?").arg(name)) == QMessageBox::Yes) {
         m_stockManager->deleteStock(id);
@@ -551,14 +537,14 @@ void MainWindow::onNewTransaction()
 
 void MainWindow::onEditTransaction()
 {
-    QModelIndexList indexes = m_transactionTableView->selectionModel()->selectedRows();
+    QModelIndexList indexes = ui->transactionTableView->selectionModel()->selectedRows();
     if (indexes.isEmpty()) {
         QMessageBox::information(this, "提示", "请先选择要编辑的交易记录");
         return;
     }
 
     int row = indexes.first().row();
-    int id = m_transactionTableView->model()->data(m_transactionTableView->model()->index(row, 0)).toInt();
+    int id = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 0)).toInt();
 
     Transaction transaction = m_transactionManager->getTransactionById(id);
     TransactionDialog dialog(true, id, this);  // 使用编辑模式
@@ -586,15 +572,15 @@ void MainWindow::onEditTransaction()
 
 void MainWindow::onDeleteTransaction()
 {
-    QModelIndexList indexes = m_transactionTableView->selectionModel()->selectedRows();
+    QModelIndexList indexes = ui->transactionTableView->selectionModel()->selectedRows();
     if (indexes.isEmpty()) {
         QMessageBox::information(this, "提示", "请先选择要删除的交易记录");
         return;
     }
 
     int row = indexes.first().row();
-    int id = m_transactionTableView->model()->data(m_transactionTableView->model()->index(row, 0)).toInt();
-    QString stockName = m_transactionTableView->model()->data(m_transactionTableView->model()->index(row, 2)).toString();
+    int id = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 0)).toInt();
+    QString stockName = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 2)).toString();
 
     if (QMessageBox::question(this, "确认", QString("确定要删除'%1' 的交易记录吗?").arg(stockName)) == QMessageBox::Yes) {
         m_transactionManager->deleteTransaction(id);
@@ -610,41 +596,7 @@ void MainWindow::onViewStatistics()
     dialog.exec();
 }
 
-void MainWindow::onBackupData()
-{
-    BackupDialog dialog(this);
-    dialog.setBackupMode(BackupDialog::Backup);
-    if (dialog.exec() == QDialog::Accepted) {
-        QString path = dialog.getBackupPath();
-        if (m_backupManager->backupDatabase(path)) {
-            QMessageBox::information(this, "成功", "数据备份成功");
-        } else {
-            QMessageBox::critical(this, "失败", "数据备份失败");
-        }
-    }
-}
 
-void MainWindow::onRestoreData()
-{
-    BackupDialog dialog(this);
-    dialog.setBackupMode(BackupDialog::Restore);
-    if (dialog.exec() == QDialog::Accepted) {
-        QString path = dialog.getBackupPath();
-        if (m_backupManager->restoreDatabase(path)) {
-            QMessageBox::information(this, "成功", "数据恢复成功");
-            // 重新加载数据
-            loadData();
-        } else {
-            QMessageBox::critical(this, "失败", "数据恢复失败");
-        }
-    }
-}
-
-void MainWindow::onUserSettings()
-{
-    UserDialog dialog(this);
-    dialog.exec();
-}
 
 void MainWindow::onExit()
 {
@@ -659,13 +611,7 @@ void MainWindow::onAbout()
 void MainWindow::onStockDataUpdated()
 {
     // 重新加载股票数据
-    QStandardItemModel *stockModel = m_stockManager->getStockModel();
-    m_stockTableView->setModel(stockModel);
-
-    // 调整股票表格列宽，确保所有列都能显示
-    for (int i = 0; i < stockModel->columnCount(); ++i) {
-        m_stockTableView->resizeColumnToContents(i);
-    }
+    loadStockData();
 
     m_statusLabel->setText("股票数据已更新");
 
@@ -678,65 +624,14 @@ void MainWindow::onStockDataUpdated()
 void MainWindow::onTransactionDataUpdated()
 {
     // 重新加载交易数据
-    QSqlQueryModel *transactionModel = m_transactionManager->getTransactionModel();
-    
+    loadTransactionData();
+
     // 更新统计图表
     updateStatisticsChart();
-    
-    // 先设置模型
-    m_transactionTableView->setModel(transactionModel);
-    
-    // 设置列标题
-    transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
-    transactionModel->setHeaderData(1, Qt::Horizontal, "股票代码");
-    transactionModel->setHeaderData(2, Qt::Horizontal, "股票名称");
-    transactionModel->setHeaderData(3, Qt::Horizontal, "交易类型");
-    transactionModel->setHeaderData(4, Qt::Horizontal, "交易日期");
-    transactionModel->setHeaderData(5, Qt::Horizontal, "价格");
-    transactionModel->setHeaderData(6, Qt::Horizontal, "数量");
-    transactionModel->setHeaderData(7, Qt::Horizontal, "费用");
-    transactionModel->setHeaderData(8, Qt::Horizontal, "总金额");
-    
-    // 为日期列设置格式化显示
-    for (int row = 0; row < transactionModel->rowCount(); ++row) {
-        QModelIndex index = transactionModel->index(row, 4); // 交易日期列
-        QDateTime dateTime = transactionModel->data(index).toDateTime();
-        if (dateTime.isValid()) {
-            transactionModel->setData(index, dateTime.toString("yyyy-MM-dd HH:mm:ss"));
-        }
-    }
-    
-    // 格式化交易类型显示
-    for (int row = 0; row < transactionModel->rowCount(); ++row) {
-        QModelIndex index = transactionModel->index(row, 3); // 交易类型列
-        QString tradeType = transactionModel->data(index).toString();
-        // 确保交易类型正确显示
-        if (tradeType != "买入" && tradeType != "卖出") {
-            // 如果交易类型不是"买入"或"卖出"，尝试从数据库重新获取
-            QSqlQuery query(m_dbManager->database());
-            int transactionId = transactionModel->data(transactionModel->index(row, 0)).toInt();
-            query.prepare("SELECT trade_type FROM `transaction` WHERE id = :id");
-            query.bindValue(":id", transactionId);
-            if (query.exec() && query.next()) {
-                QString actualTradeType = query.value(0).toString();
-                transactionModel->setData(index, actualTradeType);
-            } else {
-                transactionModel->setData(index, "未知");
-            }
-        }
-    }
-    
-    // 优化显示
-    m_transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    
+
     // 交易数据更新后，也需要更新股票持仓信息
     onStockDataUpdated();
 
-    // 调整交易表格列宽
-    for (int i = 0; i < transactionModel->columnCount(); ++i) {
-        m_transactionTableView->resizeColumnToContents(i);
-    }
-    
     m_statusLabel->setText("交易数据已更新");
 
     // 5秒后恢复状态栏

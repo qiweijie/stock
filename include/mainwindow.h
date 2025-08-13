@@ -2,6 +2,7 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include "ui_mainwindow.h"
 #include <QTabWidget>
 #include <QTableView>
 #include <QPushButton>
@@ -20,8 +21,11 @@
 #include "transactionmanager.h"
 #include "databasemanager.h"
 #include "statisticsmanager.h"
-#include "backupmanager.h"
-#include "usermanager.h"
+
+
+namespace Ui {
+class MainWindow;
+}
 
 class MainWindow : public QMainWindow
 {
@@ -32,6 +36,8 @@ public:
     ~MainWindow();
 
 private:
+    Ui::MainWindow *ui;
+
     // 初始化UI组件
     void initUI();
     // 初始化菜单栏
@@ -42,25 +48,25 @@ private:
     void initConnections();
     // 加载数据
     void loadData();
+    // 加载股票数据
+    void loadStockData();
+    // 加载交易数据
+    void loadTransactionData();
+    // 搜索交易记录
+    void onSearchTransaction();
+    // 搜索股票
+    void onSearchStock();
 
     // 核心管理器
     DatabaseManager *m_dbManager;
     StockManager *m_stockManager;
     TransactionManager *m_transactionManager;
     StatisticsManager *m_statisticsManager;
-    BackupManager *m_backupManager;
-    UserManager *m_userManager;
 
     // UI组件
-    QTabWidget *m_tabWidget;
-    QTableView *m_stockTableView;
-    QTableView *m_transactionTableView;
-    QWidget *m_statisticsWidget;
-    QWidget *m_backupWidget;
-    QWidget *m_userWidget;
     QChart *m_chart;
     QChartView *m_chartView;
-    QGraphicsTextItem *m_noDataTextItem; // 临时存储无数据提示文本
+    QGraphicsSimpleTextItem *m_noDataTextItem; // 临时存储无数据提示文本
 
     // 状态栏标签
     QLabel *m_statusLabel;
@@ -75,9 +81,6 @@ private slots:
     void onEditTransaction();
     void onDeleteTransaction();
     void onViewStatistics();
-    void onBackupData();
-    void onRestoreData();
-    void onUserSettings();
     void onExit();
     void onAbout();
 
