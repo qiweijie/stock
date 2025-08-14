@@ -65,6 +65,12 @@ public:
     // 搜索交易记录
     QList<Transaction> searchTransactions(const QString &keyword);
 
+    // 导入交易记录
+    bool importTransactions(const QString &filePath);
+
+    // 导出交易记录
+    bool exportTransactions(const QString &filePath);
+
 private:
     DatabaseManager *m_dbManager;
 

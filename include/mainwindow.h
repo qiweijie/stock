@@ -84,6 +84,8 @@ private slots:
     void onNewTransaction();
     void onEditTransaction();
     void onDeleteTransaction();
+    void onImportTransactions();
+    void onExportTransactions();
     // void onViewStatistics(); // 已移除
     void onExit();
     void onAbout();

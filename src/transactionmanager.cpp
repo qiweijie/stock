@@ -2,6 +2,9 @@
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QDebug>
+#include <QFile>
+#include <QIODevice>
+#include <QTextStream>
 
 TransactionManager::TransactionManager(DatabaseManager *dbManager, QObject *parent)
     : QObject(parent), m_dbManager(dbManager)
@@ -351,4 +354,121 @@ Transaction TransactionManager::mapQueryToTransaction(const QSqlQuery &query)
     transaction.notes = ""; // 数据库中没有notes字段，设置为空字符串
 
     return transaction;
+}
+
+bool TransactionManager::importTransactions(const QString &filePath)
+{
+    if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
+        qWarning() << "Database not connected";
+        return false;
+    }
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        qWarning() << "Failed to open file for import:" << file.errorString();
+        return false;
+    }
+
+    QTextStream in(&file);
+    QString header = in.readLine(); // 跳过表头
+    QStringList headerFields = header.split(',');
+
+    bool success = true;
+    int importedCount = 0;
+
+    // 开始事务
+    m_dbManager->database().transaction();
+
+    while (!in.atEnd()) {
+        QString line = in.readLine();
+        QStringList fields = line.split(',');
+
+        // 检查字段数量是否匹配
+        if (fields.size() < 7) {
+            qWarning() << "Invalid line format:" << line;
+            success = false;
+            break;
+        }
+
+        // 创建交易记录
+        Transaction transaction;
+        transaction.stockCode = fields[0].trimmed();
+        transaction.stockName = fields[1].trimmed();
+        transaction.transactionType = fields[2].trimmed();
+        transaction.transactionDate = QDateTime::fromString(fields[3].trimmed(), "yyyy-MM-dd HH:mm:ss");
+        transaction.price = fields[4].trimmed().toDouble();
+        transaction.quantity = fields[5].trimmed().toInt();
+        transaction.fee = fields[6].trimmed().toDouble();
+        transaction.totalAmount = transaction.price * transaction.quantity;
+
+        // 根据股票代码查找股票ID
+        QSqlQuery stockQuery(m_dbManager->database());
+        stockQuery.prepare("SELECT id FROM stock WHERE code = :code");
+        stockQuery.bindValue(":code", transaction.stockCode);
+
+        if (stockQuery.exec() && stockQuery.next()) {
+            transaction.stockId = stockQuery.value(0).toInt();
+
+            // 添加交易记录
+            if (!addTransaction(transaction)) {
+                success = false;
+                break;
+            }
+            importedCount++;
+        } else {
+            qWarning() << "Stock not found for code:" << transaction.stockCode;
+            success = false;
+            break;
+        }
+    }
+
+    // 提交或回滚事务
+    if (success) {
+        m_dbManager->database().commit();
+        qInfo() << "Imported" << importedCount << "transactions successfully";
+    } else {
+        m_dbManager->database().rollback();
+        qWarning() << "Import failed, rolled back";
+    }
+
+    file.close();
+    return success;
+}
+
+bool TransactionManager::exportTransactions(const QString &filePath)
+{
+    if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
+        qWarning() << "Database not connected";
+        return false;
+    }
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qWarning() << "Failed to open file for export:" << file.errorString();
+        return false;
+    }
+
+    QTextStream out(&file);
+
+    // 写入表头
+    out << "股票代码,股票名称,交易类型,交易日期,价格,数量,费用,总金额\n";
+
+    // 获取所有交易记录
+    QList<Transaction> transactions = getAllTransactions();
+
+    // 写入交易记录
+    for (const Transaction& transaction : transactions) {
+        out << transaction.stockCode << ","
+            << transaction.stockName << ","
+            << transaction.transactionType << ","
+            << transaction.transactionDate.toString("yyyy-MM-dd HH:mm:ss") << ","
+            << QString::number(transaction.price, 'f', 2) << ","
+            << QString::number(transaction.quantity) << ","
+            << QString::number(transaction.fee, 'f', 2) << ","
+            << QString::number(transaction.totalAmount, 'f', 2) << "\n";
+    }
+
+    file.close();
+    qInfo() << "Exported" << transactions.size() << "transactions successfully";
+    return true;
 }

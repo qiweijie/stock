@@ -183,6 +183,9 @@ void MainWindow::initConnections()
     // 连接工具栏操作
     connect(ui->actionNew_Transaction, &QAction::triggered, this, &MainWindow::onNewTransaction);
     connect(ui->actionAdd_Stock, &QAction::triggered, this, &MainWindow::onNewStock);
+    // 连接导入导出交易记录操作
+    connect(ui->actionImport_Transactions, &QAction::triggered, this, &MainWindow::onImportTransactions);
+    connect(ui->actionExport_Transactions, &QAction::triggered, this, &MainWindow::onExportTransactions);
     // 统计图表更新连接已移除
     // connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
     // // 股票数据更新时也更新统计图表
@@ -608,6 +611,47 @@ void MainWindow::onDeleteTransaction()
 // } // 已移除
 
 
+
+void MainWindow::onImportTransactions()
+{
+    // 打开文件对话框选择导入文件
+    QString filePath = QFileDialog::getOpenFileName(
+        this, "选择导入文件", QDir::homePath(), "CSV文件 (*.csv);;所有文件 (*.*)");
+
+    if (filePath.isEmpty()) {
+        return; // 用户取消了操作
+    }
+
+    // 实现导入逻辑
+    bool success = m_transactionManager->importTransactions(filePath);
+    if (success) {
+        QMessageBox::information(this, "导入成功", "交易记录已成功导入！");
+        // 重新加载交易数据
+        loadTransactionData();
+    } else {
+        QMessageBox::warning(this, "导入失败", "导入交易记录时发生错误！");
+    }
+}
+
+void MainWindow::onExportTransactions()
+{
+    // 打开文件对话框选择导出文件
+    QString filePath = QFileDialog::getSaveFileName(
+        this, "保存导出文件", QDir::homePath() + "/transactions_export_" + QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".csv", 
+        "CSV文件 (*.csv);;所有文件 (*.*)");
+
+    if (filePath.isEmpty()) {
+        return; // 用户取消了操作
+    }
+
+    // 实现导出逻辑
+    bool success = m_transactionManager->exportTransactions(filePath);
+    if (success) {
+        QMessageBox::information(this, "导出成功", "交易记录已成功导出！\n路径: " + filePath);
+    } else {
+        QMessageBox::warning(this, "导出失败", "导出交易记录时发生错误！");
+    }
+}
 
 void MainWindow::onExit()
 {
