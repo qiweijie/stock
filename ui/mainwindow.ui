@@ -49,14 +49,17 @@
         </widget>
        </item>
        <item>
-        <widget class="QPushButton" name="statisticsNavButton">
-         <property name="text">
-          <string>统计分析</string>
+        <spacer name="verticalSpacer_navigation_extra">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
          </property>
-         <property name="checkable">
-           <bool>true</bool>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>40</height>
+          </size>
          </property>
-        </widget>
+        </spacer>
        </item>
        <item>
         <spacer name="verticalSpacer_navigation">
@@ -274,197 +277,7 @@
         </item>
        </layout>
       </widget>
-      <!-- 统计分析页面 -->
-      <widget class="QWidget" name="statisticsPage">
-       <layout class="QVBoxLayout" name="verticalLayout_statistics">
-        <item>
-         <widget class="QTabWidget" name="statisticsTabWidget">
-          <property name="currentIndex">
-           <number>0</number>
-          </property>
-          <widget class="QWidget" name="overviewTab">
-           <attribute name="title">
-            <string>总览</string>
-           </attribute>
-           <layout class="QGridLayout" name="gridLayout">
-            <item row="0" column="0">
-             <widget class="QLabel" name="totalProfitLabel">
-              <property name="text">
-               <string>总利润:</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QLabel" name="totalProfitValueLabel">
-              <property name="text">
-               <string>¥0.00</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-                <weight>75</weight>
-                <bold>true</bold>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2">
-             <widget class="QLabel" name="winRateLabel">
-              <property name="text">
-               <string>胜率:</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="3">
-             <widget class="QLabel" name="winRateValueLabel">
-              <property name="text">
-               <string>0.00%</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-                <weight>75</weight>
-                <bold>true</bold>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="0">
-             <widget class="QLabel" name="totalTradesLabel">
-              <property name="text">
-               <string>总交易次数:</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="1">
-             <widget class="QLabel" name="totalTradesValueLabel">
-              <property name="text">
-               <string>0</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-                <weight>75</weight>
-                <bold>true</bold>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="2">
-             <widget class="QLabel" name="avgProfitLabel">
-              <property name="text">
-               <string>平均每笔利润:</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="3">
-             <widget class="QLabel" name="avgProfitValueLabel">
-              <property name="text">
-               <string>¥0.00</string>
-              </property>
-              <property name="font">
-               <font>
-                <pointsize>12</pointsize>
-                <weight>75</weight>
-                <bold>true</bold>
-               </font>
-              </property>
-             </widget>
-            </item>
-            <item row="2" column="0" colspan="4">
-             <widget class="QChartView" name="profitChartView">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="renderHint">
-               <enum>QPainter::Antialiasing</enum>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
-          <widget class="QWidget" name="monthlyProfitTab">
-           <attribute name="title">
-            <string>月度盈亏</string>
-           </attribute>
-           <layout class="QVBoxLayout" name="verticalLayout_5">
-            <item>
-             <widget class="QChartView" name="monthlyProfitChartView">
-              <property name="renderHint">
-               <enum>QPainter::Antialiasing</enum>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QTableView" name="monthlyProfitTableView">
-              <property name="alternatingRowColors">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
-          <widget class="QWidget" name="stockProfitTab">
-           <attribute name="title">
-            <string>股票盈亏</string>
-           </attribute>
-           <layout class="QVBoxLayout" name="verticalLayout_6">
-            <item>
-             <widget class="QChartView" name="stockProfitChartView">
-              <property name="renderHint">
-               <enum>QPainter::Antialiasing</enum>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QTableView" name="stockProfitTableView">
-              <property name="alternatingRowColors">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="exportStatisticsButton">
-          <property name="text">
-           <string>导出统计数据</string>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </widget>
+      <!-- 统计分析页面已移除 -->
      </widget>
     </item>
    </layout>
@@ -500,13 +313,7 @@
     <addaction name="separator"/>
     <addaction name="actionPreferences"/>
    </widget>
-   <widget class="QMenu" name="menu_3">
-    <property name="title">
-     <string>统计</string>
-    </property>
-    <addaction name="actionView_Statistics"/>
-    <addaction name="actionExport_Statistics"/>
-   </widget>
+   <!-- 统计菜单已移除 -->
    <widget class="QMenu" name="menu_4">
     <property name="title">
      <string>帮助</string>
@@ -516,7 +323,6 @@
    </widget>
    <addaction name="menu"/>
    <addaction name="menu_2"/>
-   <addaction name="menu_3"/>
    <addaction name="menu_4"/>
   </widget>
   <widget class="QToolBar" name="toolBar">
@@ -525,7 +331,6 @@
    </property>
    <addaction name="actionNew_Transaction"/>
    <addaction name="actionAdd_Stock"/>
-   <addaction name="actionView_Statistics"/>
   </widget>
   <widget class="QStatusBar" name="statusBar"/>
   <action name="actionNew_Transaction">
@@ -582,19 +387,7 @@
     <string>偏好设置</string>
    </property>
   </action>
-  <action name="actionView_Statistics">
-   <property name="text">
-    <string>查看统计</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+S</string>
-   </property>
-  </action>
-  <action name="actionExport_Statistics">
-   <property name="text">
-    <string>导出统计</string>
-   </property>
-  </action>
+  <!-- 统计相关action已移除 -->
   <action name="actionAbout">
    <property name="text">
     <string>关于</string>
