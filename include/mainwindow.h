@@ -20,7 +20,8 @@
 #include "stockmanager.h"
 #include "transactionmanager.h"
 #include "databasemanager.h"
-#include "statisticsmanager.h"
+#include "backupmanager.h"
+// 统计管理器头文件已移除
 
 
 namespace Ui {
@@ -61,7 +62,8 @@ private:
     DatabaseManager *m_dbManager;
     StockManager *m_stockManager;
     TransactionManager *m_transactionManager;
-    StatisticsManager *m_statisticsManager;
+    BackupManager *m_backupManager;
+    // StatisticsManager *m_statisticsManager; // 已移除
 
     // UI组件
     QChart *m_chart;
@@ -75,12 +77,14 @@ private:
 private slots:
     // 菜单相关槽函数
     void onNewStock();
+    void onBackupNow();
+    void onRestoreData();
     void onEditStock();
     void onDeleteStock();
     void onNewTransaction();
     void onEditTransaction();
     void onDeleteTransaction();
-    void onViewStatistics();
+    // void onViewStatistics(); // 已移除
     void onExit();
     void onAbout();
 
@@ -92,7 +96,7 @@ private slots:
     void updateDateTime();
 
     // 统计图表更新
-    void updateStatisticsChart();
+    // void updateStatisticsChart(); // 已移除
 
     // 事件过滤器
     bool eventFilter(QObject *watched, QEvent *event) override;

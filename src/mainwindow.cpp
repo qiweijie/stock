@@ -2,10 +2,11 @@
 #include "ui_mainwindow.h"
 #include "../include/stockdialog.h"
 #include "../include/transactiondialog.h"
-#include "../include/statisticsdialog.h"
+// #include "../include/statisticsdialog.h" // 统计对话框头文件已移除
 
 #include <QMessageBox>
 #include <QDateTime>
+#include <QFileDialog>
 #include <QTimer>
 #include <QHeaderView>
 #include <QSqlTableModel>
@@ -33,11 +34,11 @@ MainWindow::MainWindow(QWidget *parent)
     // 初始化其他管理器
     m_stockManager = new StockManager(m_dbManager);
     m_transactionManager = new TransactionManager(m_dbManager);
-    m_statisticsManager = new StatisticsManager(m_dbManager);
+    m_backupManager = new BackupManager(m_dbManager);
+    // m_statisticsManager = new StatisticsManager(m_dbManager); // 已移除
 
     // 初始化UI
     ui->setupUi(this);
-    initMenuBar();
     initStatusBar();
     initConnections();
 
@@ -77,60 +78,62 @@ MainWindow::~MainWindow()
     // 清理其他管理器
     delete m_stockManager;
     delete m_transactionManager;
-    delete m_statisticsManager;
+    delete m_backupManager;
+    // delete m_statisticsManager; // 已移除
     delete m_dbManager;
 }
 
-void MainWindow::initMenuBar()
-{
-    // 创建菜单栏
-    QMenuBar *menuBar = this->menuBar();
-
-    // 文件菜单
-    QMenu *fileMenu = menuBar->addMenu("文件");
-    QAction *newStockAction = new QAction("新建股票", this);
-    QAction *newTransactionAction = new QAction("新建交易", this);
-    QAction *exitAction = new QAction("退出", this);
-
-    connect(newStockAction, &QAction::triggered, this, &MainWindow::onNewStock);
-    connect(newTransactionAction, &QAction::triggered, this, &MainWindow::onNewTransaction);
-    connect(exitAction, &QAction::triggered, this, &MainWindow::onExit);
-
-    fileMenu->addAction(newStockAction);
-    fileMenu->addAction(newTransactionAction);
-    fileMenu->addSeparator();
-    fileMenu->addAction(exitAction);
-
-    // 编辑菜单
-    QMenu *editMenu = menuBar->addMenu("编辑");
-    QAction *editStockAction = new QAction("编辑股票", this);
-    QAction *deleteStockAction = new QAction("删除股票", this);
-    QAction *editTransactionAction = new QAction("编辑交易", this);
-    QAction *deleteTransactionAction = new QAction("删除交易", this);
-
-    connect(editStockAction, &QAction::triggered, this, &MainWindow::onEditStock);
-    connect(deleteStockAction, &QAction::triggered, this, &MainWindow::onDeleteStock);
-    connect(editTransactionAction, &QAction::triggered, this, &MainWindow::onEditTransaction);
-    connect(deleteTransactionAction, &QAction::triggered, this, &MainWindow::onDeleteTransaction);
-
-    editMenu->addAction(editStockAction);
-    editMenu->addAction(deleteStockAction);
-    editMenu->addSeparator();
-    editMenu->addAction(editTransactionAction);
-    editMenu->addAction(deleteTransactionAction);
-
-    // 视图菜单
-    QMenu *viewMenu = menuBar->addMenu("视图");
-    QAction *statisticsAction = new QAction("统计分析", this);
-    connect(statisticsAction, &QAction::triggered, this, &MainWindow::onViewStatistics);
-    viewMenu->addAction(statisticsAction);
-
-    // 帮助菜单
-    QMenu *helpMenu = menuBar->addMenu("帮助");
-    QAction *aboutAction = new QAction("关于", this);
-    connect(aboutAction, &QAction::triggered, this, &MainWindow::onAbout);
-    helpMenu->addAction(aboutAction);
-}
+// 已移除initMenuBar()方法，菜单现在由ui->setupUi()自动创建
+// void MainWindow::initMenuBar()
+// {
+//     // 创建菜单栏
+//     QMenuBar *menuBar = this->menuBar();
+// 
+//     // 文件菜单
+//     QMenu *fileMenu = menuBar->addMenu("文件");
+//     QAction *newStockAction = new QAction("新建股票", this);
+//     QAction *newTransactionAction = new QAction("新建交易", this);
+//     QAction *exitAction = new QAction("退出", this);
+// 
+//     connect(newStockAction, &QAction::triggered, this, &MainWindow::onNewStock);
+//     connect(newTransactionAction, &QAction::triggered, this, &MainWindow::onNewTransaction);
+//     connect(exitAction, &QAction::triggered, this, &MainWindow::onExit);
+// 
+//     fileMenu->addAction(newStockAction);
+//     fileMenu->addAction(newTransactionAction);
+//     fileMenu->addSeparator();
+//     fileMenu->addAction(exitAction);
+// 
+//     // 编辑菜单
+//     QMenu *editMenu = menuBar->addMenu("编辑");
+//     QAction *editStockAction = new QAction("编辑股票", this);
+//     QAction *deleteStockAction = new QAction("删除股票", this);
+//     QAction *editTransactionAction = new QAction("编辑交易", this);
+//     QAction *deleteTransactionAction = new QAction("删除交易", this);
+// 
+//     connect(editStockAction, &QAction::triggered, this, &MainWindow::onEditStock);
+//     connect(deleteStockAction, &QAction::triggered, this, &MainWindow::onDeleteStock);
+//     connect(editTransactionAction, &QAction::triggered, this, &MainWindow::onEditTransaction);
+//     connect(deleteTransactionAction, &QAction::triggered, this, &MainWindow::onDeleteTransaction);
+// 
+//     editMenu->addAction(editStockAction);
+//     editMenu->addAction(deleteStockAction);
+//     editMenu->addSeparator();
+//     editMenu->addAction(editTransactionAction);
+//     editMenu->addAction(deleteTransactionAction);
+// 
+//     // 视图菜单已移除
+//     // QMenu *viewMenu = menuBar->addMenu("视图");
+//     // QAction *statisticsAction = new QAction("统计分析", this);
+//     // connect(statisticsAction, &QAction::triggered, this, &MainWindow::onViewStatistics);
+//     // viewMenu->addAction(statisticsAction);
+// 
+//     // 帮助菜单
+//     QMenu *helpMenu = menuBar->addMenu("帮助");
+//     QAction *aboutAction = new QAction("关于", this);
+//     connect(aboutAction, &QAction::triggered, this, &MainWindow::onAbout);
+//     helpMenu->addAction(aboutAction);
+// }
 
 void MainWindow::initConnections()
 {
@@ -139,24 +142,23 @@ void MainWindow::initConnections()
         ui->contentStackedWidget->setCurrentWidget(ui->transactionPage);
         ui->transactionNavButton->setChecked(true);
         ui->stockNavButton->setChecked(false);
-        ui->statisticsNavButton->setChecked(false);
     });
 
     connect(ui->stockNavButton, &QPushButton::clicked, this, [this]() {
         ui->contentStackedWidget->setCurrentWidget(ui->stockPage);
         ui->transactionNavButton->setChecked(false);
         ui->stockNavButton->setChecked(true);
-        ui->statisticsNavButton->setChecked(false);
         loadStockData();
     });
 
-    connect(ui->statisticsNavButton, &QPushButton::clicked, this, [this]() {
-        ui->contentStackedWidget->setCurrentWidget(ui->statisticsPage);
-        ui->transactionNavButton->setChecked(false);
-        ui->stockNavButton->setChecked(false);
-        ui->statisticsNavButton->setChecked(true);
-        updateStatisticsChart();
-    });
+    // 统计导航按钮连接已移除
+    // connect(ui->statisticsNavButton, &QPushButton::clicked, this, [this]() {
+    //     ui->contentStackedWidget->setCurrentWidget(ui->statisticsPage);
+    //     ui->transactionNavButton->setChecked(false);
+    //     ui->stockNavButton->setChecked(false);
+    //     ui->statisticsNavButton->setChecked(true);
+    //     // updateStatisticsChart(); // 已移除的方法
+    // });
 
     // 连接交易记录操作按钮
     connect(ui->addTransactionButton, &QPushButton::clicked, this, &MainWindow::onNewTransaction);
@@ -173,9 +175,18 @@ void MainWindow::initConnections()
     // 连接数据更新信号
     connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onStockDataUpdated);
     connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
-    connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
-    // 股票数据更新时也更新统计图表
-    connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
+
+    // 连接备份和恢复操作
+    connect(ui->actionBackup_Now, &QAction::triggered, this, &MainWindow::onBackupNow);
+    connect(ui->actionRestore_Data, &QAction::triggered, this, &MainWindow::onRestoreData);
+
+    // 连接工具栏操作
+    connect(ui->actionNew_Transaction, &QAction::triggered, this, &MainWindow::onNewTransaction);
+    connect(ui->actionAdd_Stock, &QAction::triggered, this, &MainWindow::onNewStock);
+    // 统计图表更新连接已移除
+    // connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
+    // // 股票数据更新时也更新统计图表
+    // connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
     // 股票数据更新时也更新交易记录
     connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
 }
@@ -202,134 +213,134 @@ void MainWindow::initStatusBar()
     timer->start(1000); // 每秒更新一次
 }
 
-void MainWindow::updateStatisticsChart()
-{
-    // 初始化图表（如果不存在）
-    if (!m_chart) {
-        m_chart = new QChart();
-    }
-    if (!m_chartView) {
-        m_chartView = new QChartView(m_chart);
-        m_chartView->setRenderHint(QPainter::Antialiasing);
-
-        // 将图表视图添加到UI
-        QVBoxLayout *layout = new QVBoxLayout(ui->profitChartView);
-        layout->addWidget(m_chartView);
-    }
-
-    // 清除旧图表数据并释放内存
-    while (!m_chart->series().isEmpty()) {
-        QAbstractSeries *series = m_chart->series().takeFirst();
-        m_chart->removeSeries(series);
-        delete series;
-    }
-    // 安全移除坐标轴并释放内存
-    if (m_chart->axisX()) {
-        QAbstractAxis *axisX = m_chart->axisX();
-        m_chart->removeAxis(axisX);
-        delete axisX;
-    }
-    if (m_chart->axisY()) {
-        QAbstractAxis *axisY = m_chart->axisY();
-        m_chart->removeAxis(axisY);
-        delete axisY;
-    }
-
-    // 检查数据库连接
-    if (!m_dbManager->isDatabaseOpen()) {
-        QMessageBox::warning(this, "数据库错误", "数据库连接已关闭");
-        return;
-    }
-
-    // 从统计管理器获取月度利润数据
-    QList<MonthlyProfit> monthlyProfits = m_statisticsManager->calculateMonthlyProfit();
-    bool hasData = !monthlyProfits.isEmpty();
-
-    // 转换为图表需要的格式
-    QMap<QString, double> profitByMonth;
-    for (const auto &item : monthlyProfits) {
-        profitByMonth[item.month] = item.profit;
-    }
-
-    // 如果没有数据，显示提示信息
-    if (!hasData) {
-        // 清理现有的无数据提示文本
-        if (m_noDataTextItem) {
-            if (m_chart->scene() && m_chart->scene()->items().contains(m_noDataTextItem)) {
-                m_chart->scene()->removeItem(m_noDataTextItem);
-            }
-            delete m_noDataTextItem;
-            m_noDataTextItem = nullptr;
-        }
-
-        // 创建无数据提示文本
-        m_noDataTextItem = new QGraphicsSimpleTextItem("暂无交易数据");
-        if (m_noDataTextItem) {
-            QFont font = m_noDataTextItem->font();
-            font.setPointSize(16);
-            m_noDataTextItem->setFont(font);
-
-            // 如果scene已存在，直接添加文本项
-            if (m_chart->scene()) {
-                // 添加文本项并居中
-                m_noDataTextItem->setPos(m_chart->scene()->sceneRect().center() - m_noDataTextItem->boundingRect().center());
-                m_chart->scene()->addItem(m_noDataTextItem);
-            } else {
-                // 如果scene不存在，安装事件过滤器等待scene创建
-                m_chart->installEventFilter(this);
-            }
-        }
-
-        m_chart->setTitle("月度利润统计");
-        return;
-    }
-
-    // 删除无数据提示
-    if (m_noDataTextItem) {
-        if (m_chart->scene() && m_chart->scene()->items().contains(m_noDataTextItem)) {
-            m_chart->scene()->removeItem(m_noDataTextItem);
-        }
-        delete m_noDataTextItem;
-        m_noDataTextItem = nullptr;
-    }
-
-    // 创建柱状图
-    QBarSet *set = new QBarSet("月度利润");
-    QBarSeries *series = new QBarSeries();
-    series->append(set);
-    m_chart->addSeries(series);
-
-    // 设置分类轴
-    QBarCategoryAxis *axisX = new QBarCategoryAxis();
-    m_chart->addAxis(axisX, Qt::AlignBottom);
-    series->attachAxis(axisX);
-
-    // 设置值轴
-    QValueAxis *axisY = new QValueAxis();
-    m_chart->addAxis(axisY, Qt::AlignLeft);
-    series->attachAxis(axisY);
-
-    // 填充数据
-    double maxProfit = 0;
-    double minProfit = 0;
-    for (auto it = profitByMonth.begin(); it != profitByMonth.end(); ++it) {
-        const QString &month = it.key();
-        double profit = it.value();
-
-        set->append(profit);
-        axisX->append(month);
-
-        maxProfit = qMax(maxProfit, profit);
-        minProfit = qMin(minProfit, profit);
-    }
-
-    // 设置Y轴范围
-    double range = qMax(qAbs(maxProfit), qAbs(minProfit)) * 1.2;
-    axisY->setRange(-range, range);
-
-    // 设置图表标题
-    m_chart->setTitle("月度利润统计");
-}
+// void MainWindow::updateStatisticsChart()
+// {
+//     // 初始化图表（如果不存在）
+//     if (!m_chart) {
+//         m_chart = new QChart();
+//     }
+//     if (!m_chartView) {
+//         m_chartView = new QChartView(m_chart);
+//         m_chartView->setRenderHint(QPainter::Antialiasing);
+//
+//         // 将图表视图添加到UI
+//         QVBoxLayout *layout = new QVBoxLayout(ui->profitChartView);
+//         layout->addWidget(m_chartView);
+//     }
+//
+//     // 清除旧图表数据并释放内存
+//     while (!m_chart->series().isEmpty()) {
+//         QAbstractSeries *series = m_chart->series().takeFirst();
+//         m_chart->removeSeries(series);
+//         delete series;
+//     }
+//     // 安全移除坐标轴并释放内存
+//     if (m_chart->axisX()) {
+//         QAbstractAxis *axisX = m_chart->axisX();
+//         m_chart->removeAxis(axisX);
+//         delete axisX;
+//     }
+//     if (m_chart->axisY()) {
+//         QAbstractAxis *axisY = m_chart->axisY();
+//         m_chart->removeAxis(axisY);
+//         delete axisY;
+//     }
+//
+//     // 检查数据库连接
+//     if (!m_dbManager->isDatabaseOpen()) {
+//         QMessageBox::warning(this, "数据库错误", "数据库连接已关闭");
+//         return;
+//     }
+//
+//     // 从统计管理器获取月度利润数据
+//     QList<MonthlyProfit> monthlyProfits = m_statisticsManager->calculateMonthlyProfit();
+//     bool hasData = !monthlyProfits.isEmpty();
+//
+//     // 转换为图表需要的格式
+//     QMap<QString, double> profitByMonth;
+//     for (const auto &item : monthlyProfits) {
+//         profitByMonth[item.month] = item.profit;
+//     }
+//
+//     // 如果没有数据，显示提示信息
+//     if (!hasData) {
+//         // 清理现有的无数据提示文本
+//         if (m_noDataTextItem) {
+//             if (m_chart->scene() && m_chart->scene()->items().contains(m_noDataTextItem)) {
+//                 m_chart->scene()->removeItem(m_noDataTextItem);
+//             }
+//             delete m_noDataTextItem;
+//             m_noDataTextItem = nullptr;
+//         }
+//
+//         // 创建无数据提示文本
+//         m_noDataTextItem = new QGraphicsSimpleTextItem("暂无交易数据");
+//         if (m_noDataTextItem) {
+//             QFont font = m_noDataTextItem->font();
+//             font.setPointSize(16);
+//             m_noDataTextItem->setFont(font);
+//
+//             // 如果scene已存在，直接添加文本项
+//             if (m_chart->scene()) {
+//                 // 添加文本项并居中
+//                 m_noDataTextItem->setPos(m_chart->scene()->sceneRect().center() - m_noDataTextItem->boundingRect().center());
+//                 m_chart->scene()->addItem(m_noDataTextItem);
+//             } else {
+//                 // 如果scene不存在，安装事件过滤器等待scene创建
+//                 m_chart->installEventFilter(this);
+//             }
+//         }
+//
+//         m_chart->setTitle("月度利润统计");
+//         return;
+//     }
+//
+//     // 删除无数据提示
+//     if (m_noDataTextItem) {
+//         if (m_chart->scene() && m_chart->scene()->items().contains(m_noDataTextItem)) {
+//             m_chart->scene()->removeItem(m_noDataTextItem);
+//         }
+//         delete m_noDataTextItem;
+//         m_noDataTextItem = nullptr;
+//     }
+//
+//     // 创建柱状图
+//     QBarSet *set = new QBarSet("月度利润");
+//     QBarSeries *series = new QBarSeries();
+//     series->append(set);
+//     m_chart->addSeries(series);
+//
+//     // 设置分类轴
+//     QBarCategoryAxis *axisX = new QBarCategoryAxis();
+//     m_chart->addAxis(axisX, Qt::AlignBottom);
+//     series->attachAxis(axisX);
+//
+//     // 设置值轴
+//     QValueAxis *axisY = new QValueAxis();
+//     m_chart->addAxis(axisY, Qt::AlignLeft);
+//     series->attachAxis(axisY);
+//
+//     // 填充数据
+//     double maxProfit = 0;
+//     double minProfit = 0;
+//     for (auto it = profitByMonth.begin(); it != profitByMonth.end(); ++it) {
+//         const QString &month = it.key();
+//         double profit = it.value();
+//
+//         set->append(profit);
+//         axisX->append(month);
+//
+//         maxProfit = qMax(maxProfit, profit);
+//         minProfit = qMin(minProfit, profit);
+//     }
+//
+//     // 设置Y轴范围
+//     double range = qMax(qAbs(maxProfit), qAbs(minProfit)) * 1.2;
+//     axisY->setRange(-range, range);
+//
+//     // 设置图表标题
+//     m_chart->setTitle("月度利润统计");
+// } // 已移除
 
 void MainWindow::loadData()
 {
@@ -587,14 +598,14 @@ void MainWindow::onDeleteTransaction()
     }
 }
 
-void MainWindow::onViewStatistics()
-{
-    StatisticsDialog dialog(this);
-    // 使用toVariant()方法将ManagerStatisticsData转换为QVariant
-    StatisticsManager::ManagerStatisticsData statsData = m_statisticsManager->getStatisticsData();
-    dialog.setStatisticsData(statsData.toVariant());
-    dialog.exec();
-}
+// void MainWindow::onViewStatistics()
+// {
+//     StatisticsDialog dialog(this);
+//     // 使用toVariant()方法将ManagerStatisticsData转换为QVariant
+//     StatisticsManager::ManagerStatisticsData statsData = m_statisticsManager->getStatisticsData();
+//     dialog.setStatisticsData(statsData.toVariant());
+//     dialog.exec();
+// } // 已移除
 
 
 
@@ -606,6 +617,49 @@ void MainWindow::onExit()
 void MainWindow::onAbout()
 {
     QMessageBox::about(this, "关于", "股票交易记录软件 v1.0.0\n\n基于Qt框架开发的股票交易记录管理工具\n\n版权所有© 2023");
+}
+
+void MainWindow::onBackupNow()
+{
+    // 打开文件对话框让用户选择备份路径和文件名
+    QString backupPath = QFileDialog::getSaveFileName(
+        this, "保存备份文件", QDir::homePath() + "/backup_" + QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".db", 
+        "备份文件 (*.db *.bak);;所有文件 (*.*)");
+
+    if (backupPath.isEmpty()) {
+        return; // 用户取消了操作
+    }
+
+    // 创建数据库备份
+    bool success = m_backupManager->createBackup(backupPath);
+    if (success) {
+        QMessageBox::information(this, "备份成功", "数据库备份已成功创建！\n路径: " + backupPath);
+    } else {
+        QMessageBox::warning(this, "备份失败", "创建数据库备份时发生错误！");
+    }
+}
+
+void MainWindow::onRestoreData()
+{
+    // 打开文件对话框选择备份文件
+    QString backupPath = QFileDialog::getOpenFileName(
+        this, "选择备份文件", QDir::homePath(), "备份文件 (*.db *.bak);;所有文件 (*.*)");
+
+    if (backupPath.isEmpty()) {
+        return; // 用户取消了操作
+    }
+
+    // 确认是否恢复
+    if (QMessageBox::question(this, "确认恢复", "确定要恢复数据吗？这将覆盖当前所有数据！") == QMessageBox::Yes) {
+        bool success = m_backupManager->restoreBackup(backupPath);
+        if (success) {
+            QMessageBox::information(this, "恢复成功", "数据已成功恢复！");
+            // 重新加载数据
+            loadData();
+        } else {
+            QMessageBox::warning(this, "恢复失败", "恢复数据时发生错误！");
+        }
+    }
 }
 
 void MainWindow::onStockDataUpdated()
@@ -627,7 +681,7 @@ void MainWindow::onTransactionDataUpdated()
     loadTransactionData();
 
     // 更新统计图表
-    updateStatisticsChart();
+    // updateStatisticsChart(); // 已移除的方法
 
     // 交易数据更新后，也需要更新股票持仓信息
     onStockDataUpdated();
