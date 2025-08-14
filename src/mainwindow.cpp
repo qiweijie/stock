@@ -415,9 +415,11 @@ void MainWindow::loadTransactionData()
     // 调整交易表格列宽
     for (int i = 0; i < transactionModel->columnCount(); ++i) {
         ui->transactionTableView->resizeColumnToContents(i);
+    }
 
     // 连接搜索框信号
-    connect(ui->searchLineEdit, &QLineEdit::textChanged, this, &MainWindow::onSearchTransaction);    }
+    // 仅在点击搜索按钮时触发搜索，避免文本变化时频繁搜索
+// connect(ui->searchLineEdit, &QLineEdit::textChanged, this, &MainWindow::onSearchTransaction);
 }
 
 void MainWindow::onSearchTransaction()
@@ -444,8 +446,18 @@ void MainWindow::onSearchTransaction()
         model->setItem(row, 8, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
     }
 
+    // 先断开旧模型的连接，避免内存泄漏
+    if (ui->transactionTableView->model()) {
+        disconnect(ui->transactionTableView->model(), nullptr, ui->transactionTableView, nullptr);
+    }
+
     ui->transactionTableView->setModel(model);
     ui->transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    ui->transactionTableView->reset(); // 重置视图以确保数据正确显示
+
+    // 调试信息
+    qDebug() << "搜索关键词: " << keyword;
+    qDebug() << "找到交易记录数: " << transactions.size();
 }
 
 void MainWindow::onSearchStock()

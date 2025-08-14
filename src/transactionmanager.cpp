@@ -258,6 +258,7 @@ QList<Transaction> TransactionManager::getTransactionsByStockId(int stockId)
         while (query.next()) {
             transactions.append(mapQueryToTransaction(query));
         }
+        qDebug() << "查询成功，找到" << transactions.size() << "条记录";
     } else {
         qWarning() << "Failed to get transactions by stock ID:" << query.lastError().text();
     }
@@ -274,7 +275,8 @@ QList<Transaction> TransactionManager::getTransactionsByDateRange(const QDateTim
         return transactions;
     }
 
-    QSqlQuery query;
+    // 使用DatabaseManager提供的数据库连接创建查询对象
+    QSqlQuery query(m_dbManager->getDatabase());
     query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.trade_date BETWEEN :startDate AND :endDate ORDER BY t.trade_date DESC");
     query.bindValue(":startDate", startDate);
     query.bindValue(":endDate", endDate);
@@ -283,6 +285,7 @@ QList<Transaction> TransactionManager::getTransactionsByDateRange(const QDateTim
         while (query.next()) {
             transactions.append(mapQueryToTransaction(query));
         }
+        qDebug() << "查询成功，找到" << transactions.size() << "条记录";
     } else {
         qWarning() << "Failed to get transactions by date range:" << query.lastError().text();
     }
@@ -299,7 +302,8 @@ QList<Transaction> TransactionManager::getTransactionsByType(const QString &type
         return transactions;
     }
 
-    QSqlQuery query;
+    // 使用DatabaseManager提供的数据库连接创建查询对象
+    QSqlQuery query(m_dbManager->getDatabase());
     query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.trade_type = :type ORDER BY t.trade_date DESC");
     query.bindValue(":type", type);
 
@@ -307,6 +311,7 @@ QList<Transaction> TransactionManager::getTransactionsByType(const QString &type
         while (query.next()) {
             transactions.append(mapQueryToTransaction(query));
         }
+        qDebug() << "查询成功，找到" << transactions.size() << "条记录";
     } else {
         qWarning() << "Failed to get transactions by type:" << query.lastError().text();
     }
@@ -323,9 +328,26 @@ QList<Transaction> TransactionManager::searchTransactions(const QString &keyword
         return transactions;
     }
 
-    QSqlQuery query;
-    query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE s.code LIKE :keyword OR s.name LIKE :keyword ORDER BY t.trade_date DESC");
-    query.bindValue(":keyword", QString("%1%").arg(keyword));
+    // 使用DatabaseManager提供的数据库连接创建查询对象
+    QSqlQuery query(m_dbManager->getDatabase());
+    QString sqlQuery;
+
+    // 如果关键词为空，查询所有交易记录
+    if (keyword.isEmpty()) {
+        sqlQuery = "SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC";
+        query.prepare(sqlQuery);
+    } else {
+        sqlQuery = "SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE s.code LIKE :keyword OR s.name LIKE :keyword ORDER BY t.trade_date DESC";
+        query.prepare(sqlQuery);
+        query.bindValue(":keyword", QString("%1%").arg(keyword));
+    }
+
+    qDebug() << "执行SQL查询: " << sqlQuery;
+    if (keyword.isEmpty()) {
+        qDebug() << "查询所有交易记录";
+    } else {
+        qDebug() << "搜索关键词: " << keyword;
+    }
 
     if (query.exec()) {
         while (query.next()) {
