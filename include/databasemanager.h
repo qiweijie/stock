@@ -33,6 +33,8 @@ struct TransactionInfo {
     double totalAmount;     // 交易总金额
     int userId;             // 用户ID
     QString notes;          // 交易备注
+    QString reason;         // 交易理由（30字内）
+    QString reflection;     // 交易反思（50字内）
 };
 
 // 统计数据结构体

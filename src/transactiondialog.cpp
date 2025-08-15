@@ -93,6 +93,14 @@ TransactionInfo TransactionDialog::getTransactionInfo() const
     transaction.fee = ui->feeLineEdit->text().toDouble();
     transaction.totalAmount = transaction.price * transaction.quantity;
     transaction.userId = 1; // 默认为admin用户
+    
+    // 添加交易理由和交易反思
+    if (ui->reasonLineEdit) {
+        transaction.reason = ui->reasonLineEdit->text();
+    }
+    if (ui->reflectionTextEdit) {
+        transaction.reflection = ui->reflectionTextEdit->toPlainText();
+    }
 
     return transaction;
 }
@@ -194,6 +202,14 @@ void TransactionDialog::setTransactionInfo(const Transaction &transaction)
     ui->quantityLineEdit->setText(QString::number(transaction.quantity));
     ui->feeLineEdit->setText(QString::number(transaction.fee, 'f', 2));
 
+    // 设置交易理由和交易反思
+    if (ui->reasonLineEdit) {
+        ui->reasonLineEdit->setText(transaction.reason);
+    }
+    if (ui->reflectionTextEdit) {
+        ui->reflectionTextEdit->setPlainText(transaction.reflection);
+    }
+
     // 计算总金额
     calculateTotalAmount();
 }
@@ -245,6 +261,18 @@ bool TransactionDialog::validateInput() const
     // 验证费用是否合理（不超过交易金额5%）
     if (fee > totalAmount * 0.05) {
         QMessageBox::warning(const_cast<TransactionDialog*>(this), "输入错误", "费用过高，请检查");
+        return false;
+    }
+
+    // 验证交易理由字数（30字内）
+    if (ui->reasonLineEdit && ui->reasonLineEdit->text().length() > 30) {
+        QMessageBox::warning(const_cast<TransactionDialog*>(this), "输入错误", "交易理由不能超过30个字");
+        return false;
+    }
+
+    // 验证交易反思字数（50字内）
+    if (ui->reflectionTextEdit && ui->reflectionTextEdit->toPlainText().length() > 50) {
+        QMessageBox::warning(const_cast<TransactionDialog*>(this), "输入错误", "交易反思不能超过50个字");
         return false;
     }
 

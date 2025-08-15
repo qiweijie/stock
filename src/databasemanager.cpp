@@ -110,10 +110,15 @@ bool DatabaseManager::createTables()
                                       "quantity INTEGER NOT NULL, "
                                       "fee REAL DEFAULT 0, "
                                       "total_amount REAL NOT NULL, "
+                                      "user_id INTEGER DEFAULT 1, "
+                                      "notes TEXT DEFAULT '', "
+                                      "reason TEXT DEFAULT '', "
+                                      "reflection TEXT DEFAULT '', "
                                       "trade_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
                                       "create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
                                       "update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
-                                      "FOREIGN KEY (stock_id) REFERENCES stock(id) "
+                                      "FOREIGN KEY (stock_id) REFERENCES stock(id), "
+                                      "FOREIGN KEY (user_id) REFERENCES user(id) "
                                       ");";
 
     // 创建用户表
@@ -314,17 +319,27 @@ bool DatabaseManager::addTransaction(const TransactionInfo &transaction)
     }
 
     QSqlQuery query(m_database);
-    query.prepare("INSERT INTO transaction (stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    query.prepare("INSERT INTO transaction (stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id, notes, reason, reflection) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     query.addBindValue(transaction.stockId);
     query.addBindValue(transaction.tradeType);
-    // 添加时区信息到交易日期
-    QString tradeDateWithZone = transaction.tradeDate.toString("yyyy-MM-dd HH:mm:ss") + " " + transaction.tradeDate.timeZoneAbbreviation();
-    query.addBindValue(tradeDateWithZone);
+    // 手动拼接年月日时分秒和时区信息，不使用toString
+    QString formattedDate = QString("%1-%2-%3 %4:%5:%6 %7")
+        .arg(transaction.tradeDate.date().year(), 4, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.date().month(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.date().day(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.time().hour(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.time().minute(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.time().second(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.timeZoneAbbreviation());
+    query.addBindValue(formattedDate);
     query.addBindValue(transaction.price);
     query.addBindValue(transaction.quantity);
     query.addBindValue(transaction.fee);
     query.addBindValue(transaction.totalAmount);
     query.addBindValue(transaction.userId);
+    query.addBindValue(transaction.notes);
+    query.addBindValue(transaction.reason);
+    query.addBindValue(transaction.reflection);
 
     if (!query.exec()) {
         qCritical() << "添加交易记录失败:" << query.lastError().text();
@@ -341,17 +356,27 @@ bool DatabaseManager::updateTransaction(int id, const TransactionInfo &transacti
     }
 
     QSqlQuery query(m_database);
-    query.prepare("UPDATE transaction SET stock_id = ?, trade_type = ?, trade_date = ?, price = ?, quantity = ?, fee = ?, total_amount = ?, user_id = ? WHERE id = ?");
+    query.prepare("UPDATE transaction SET stock_id = ?, trade_type = ?, trade_date = ?, price = ?, quantity = ?, fee = ?, total_amount = ?, user_id = ?, notes = ?, reason = ?, reflection = ? WHERE id = ?");
     query.addBindValue(transaction.stockId);
     query.addBindValue(transaction.tradeType);
-    // 添加时区信息到交易日期
-    QString tradeDateWithZone = transaction.tradeDate.toString("yyyy-MM-dd HH:mm:ss") + " " + transaction.tradeDate.timeZoneAbbreviation();
-    query.addBindValue(tradeDateWithZone);
+    // 手动拼接年月日时分秒和时区信息，不使用toString
+    QString formattedDate = QString("%1-%2-%3 %4:%5:%6 %7")
+        .arg(transaction.tradeDate.date().year(), 4, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.date().month(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.date().day(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.time().hour(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.time().minute(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.time().second(), 2, 10, QLatin1Char('0'))
+        .arg(transaction.tradeDate.timeZoneAbbreviation());
+    query.addBindValue(formattedDate);
     query.addBindValue(transaction.price);
     query.addBindValue(transaction.quantity);
     query.addBindValue(transaction.fee);
     query.addBindValue(transaction.totalAmount);
     query.addBindValue(transaction.userId);
+    query.addBindValue(transaction.notes);
+    query.addBindValue(transaction.reason);
+    query.addBindValue(transaction.reflection);
     query.addBindValue(id);
 
     if (!query.exec()) {

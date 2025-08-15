@@ -148,6 +148,8 @@ void MainWindow::initConnections()
         ui->contentStackedWidget->setCurrentWidget(ui->transactionPage);
         ui->transactionNavButton->setChecked(true);
         ui->stockNavButton->setChecked(false);
+        // 重新加载交易数据并正确格式化日期
+        loadTransactionData();
     });
 
     connect(ui->stockNavButton, &QPushButton::clicked, this, [this]() {
@@ -413,13 +415,30 @@ void MainWindow::loadTransactionData()
     transactionModel->setHeaderData(6, Qt::Horizontal, "数量");
     transactionModel->setHeaderData(7, Qt::Horizontal, "费用");
     transactionModel->setHeaderData(8, Qt::Horizontal, "总金额");
+    transactionModel->setHeaderData(9, Qt::Horizontal, "交易理由");
+    transactionModel->setHeaderData(10, Qt::Horizontal, "交易反思");
 
     // 为日期列设置格式化显示
     for (int row = 0; row < transactionModel->rowCount(); ++row) {
         QModelIndex index = transactionModel->index(row, 4); // 交易日期列
+        // 先尝试直接转为QDateTime
         QDateTime dateTime = transactionModel->data(index).toDateTime();
+        // 如果转换失败，尝试从字符串解析（处理带T的ISO格式）
+        if (!dateTime.isValid()) {
+            QString dateStr = transactionModel->data(index).toString();
+            dateTime = QDateTime::fromString(dateStr, Qt::ISODate);
+        }
+        // 格式化显示为yyyy-MM-dd HH（无毫秒，空格分隔）
         if (dateTime.isValid()) {
-            transactionModel->setData(index, dateTime.toString("yyyy-MM-dd HH:mm:ss"));
+            // 移除毫秒信息
+            dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
+            // 手动拼接年月日小时，不使用toString
+            QString formattedDate = QString("%1-%2-%3 %4")
+                .arg(dateTime.date().year(), 4, 10, QLatin1Char('0'))
+                .arg(dateTime.date().month(), 2, 10, QLatin1Char('0'))
+                .arg(dateTime.date().day(), 2, 10, QLatin1Char('0'))
+                .arg(dateTime.time().hour(), 2, 10, QLatin1Char('0'));
+            transactionModel->setData(index, formattedDate);
         }
     }
 
@@ -443,12 +462,28 @@ void MainWindow::loadTransactionData()
         }
     }
 
-    // 优化显示
-    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-
-    // 调整交易表格列宽
+    // 禁用文本省略，确保完整显示
+    ui->transactionTableView->setTextElideMode(Qt::ElideNone);
+    
+    // 设置交易理由和交易反思列为固定宽度模式，并限制最大宽度
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(9, QHeaderView::Fixed);
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(10, QHeaderView::Fixed);
+    
+    // 为交易理由和交易反思列设置固定宽度（限制最大宽度），并启用自动换行
+    ui->transactionTableView->setColumnWidth(9, 200);  // 交易理由列，限制宽度为200px
+    ui->transactionTableView->setColumnWidth(10, 250); // 交易反思列，限制宽度为250px
+    
+    // 设置表格单元格自动换行
+    ui->transactionTableView->setWordWrap(true);
+    
+    // 设置表格行高自适应内容
+    ui->transactionTableView->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    
+    // 对其他列设置为根据内容调整模式
     for (int i = 0; i < transactionModel->columnCount(); ++i) {
-        ui->transactionTableView->resizeColumnToContents(i);
+        if (i != 9 && i != 10) {
+            ui->transactionTableView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::ResizeToContents);
+        }
     }
 
     // 连接搜索框信号
@@ -490,8 +525,8 @@ void MainWindow::onSearchTransaction()
     }
 
     // 创建模型并设置表头
-    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 9, this);
-    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额"});
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 11, this);
+    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
 
     // 填充数据
     for (int row = 0; row < transactions.size(); ++row) {
@@ -500,11 +535,23 @@ void MainWindow::onSearchTransaction()
         model->setItem(row, 1, new QStandardItem(t.stockCode));
         model->setItem(row, 2, new QStandardItem(t.stockName));
         model->setItem(row, 3, new QStandardItem(t.transactionType));
-        model->setItem(row, 4, new QStandardItem(t.transactionDate.toString("yyyy-MM-dd HH:mm:ss")));
+        // 确保交易日期正确格式化显示，无毫秒，空格分隔
+        QDateTime dateTime = t.transactionDate;
+        // 移除毫秒信息
+        dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
+        // 手动拼接年月日小时，不使用toString
+        QString formattedDate = QString("%1-%2-%3 %4")
+            .arg(dateTime.date().year(), 4, 10, QLatin1Char('0'))
+            .arg(dateTime.date().month(), 2, 10, QLatin1Char('0'))
+            .arg(dateTime.date().day(), 2, 10, QLatin1Char('0'))
+            .arg(dateTime.time().hour(), 2, 10, QLatin1Char('0'));
+        model->setItem(row, 4, new QStandardItem(formattedDate));
         model->setItem(row, 5, new QStandardItem(QString::number(t.price, 'f', 2)));
         model->setItem(row, 6, new QStandardItem(QString::number(t.quantity)));
         model->setItem(row, 7, new QStandardItem(QString::number(t.fee, 'f', 2)));
         model->setItem(row, 8, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
+        model->setItem(row, 9, new QStandardItem(t.reason));
+        model->setItem(row, 10, new QStandardItem(t.reflection));
     }
 
     // 先断开旧模型的连接，避免内存泄漏
@@ -513,7 +560,30 @@ void MainWindow::onSearchTransaction()
     }
 
     ui->transactionTableView->setModel(model);
-    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    
+    // 禁用文本省略，确保完整显示
+    ui->transactionTableView->setTextElideMode(Qt::ElideNone);
+    
+    // 设置交易理由和交易反思列为固定宽度模式，并限制最大宽度
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(9, QHeaderView::Fixed);
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(10, QHeaderView::Fixed);
+    
+    // 为交易理由和交易反思列设置固定宽度（限制最大宽度），并启用自动换行
+    ui->transactionTableView->setColumnWidth(9, 200);  // 交易理由列，限制宽度为200px
+    ui->transactionTableView->setColumnWidth(10, 250); // 交易反思列，限制宽度为250px
+    
+    // 设置表格单元格自动换行
+    ui->transactionTableView->setWordWrap(true);
+    
+    // 设置表格行高自适应内容
+    ui->transactionTableView->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    
+    // 对其他列设置为根据内容调整模式
+    for (int i = 0; i < model->columnCount(); ++i) {
+        if (i != 9 && i != 10) {
+            ui->transactionTableView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::ResizeToContents);
+        }
+    }
     ui->transactionTableView->reset(); // 重置视图以确保数据正确显示
 
     // 调试信息
@@ -617,6 +687,8 @@ void MainWindow::onNewTransaction()
         transaction.fee = info.fee;
         transaction.totalAmount = info.price * info.quantity;
         transaction.notes = info.notes;
+        transaction.reason = info.reason;
+        transaction.reflection = info.reflection;
 
         m_transactionManager->addTransaction(transaction);
     }
@@ -652,6 +724,8 @@ void MainWindow::onEditTransaction()
         updatedTransaction.fee = info.fee;
         updatedTransaction.totalAmount = info.price * info.quantity;
         updatedTransaction.notes = info.notes;
+        updatedTransaction.reason = info.reason;
+        updatedTransaction.reflection = info.reflection;
 
         m_transactionManager->updateTransaction(id, updatedTransaction);
     }
@@ -813,6 +887,15 @@ void MainWindow::onTransactionDataUpdated()
 
 void MainWindow::updateDateTime()
 {
-    m_dateTimeLabel->setText(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"));
+    QDateTime currentDateTime = QDateTime::currentDateTime();
+    // 手动拼接年月日时分秒，不使用toString
+    QString formattedDateTime = QString("%1-%2-%3 %4:%5:%6")
+        .arg(currentDateTime.date().year(), 4, 10, QLatin1Char('0'))
+        .arg(currentDateTime.date().month(), 2, 10, QLatin1Char('0'))
+        .arg(currentDateTime.date().day(), 2, 10, QLatin1Char('0'))
+        .arg(currentDateTime.time().hour(), 2, 10, QLatin1Char('0'))
+        .arg(currentDateTime.time().minute(), 2, 10, QLatin1Char('0'))
+        .arg(currentDateTime.time().second(), 2, 10, QLatin1Char('0'));
+    m_dateTimeLabel->setText(formattedDateTime);
 }
 

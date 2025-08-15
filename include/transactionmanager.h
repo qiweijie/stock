@@ -19,6 +19,8 @@ struct Transaction {
     double fee;
     double totalAmount;
     QString notes;
+    QString reason;         // 交易理由（30字内）
+    QString reflection;     // 交易反思（50字内）
 };
 
 class TransactionManager : public QObject

@@ -84,7 +84,7 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     }
 
     QSqlQuery query(m_dbManager->database());
-    query.prepare("INSERT INTO `transaction` (stock_id, trade_type, trade_date, price, quantity, fee, total_amount) VALUES (:stockId, :type, :date, :price, :quantity, :fee, :totalAmount)");
+    query.prepare("INSERT INTO `transaction` (stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id, notes, reason, reflection) VALUES (:stockId, :type, :date, :price, :quantity, :fee, :totalAmount, :userId, :notes, :reason, :reflection)");
     query.bindValue(":stockId", transaction.stockId);
     query.bindValue(":type", transaction.transactionType);
     query.bindValue(":date", transaction.transactionDate);
@@ -92,9 +92,21 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     query.bindValue(":quantity", transaction.quantity);
     query.bindValue(":fee", transaction.fee);
     query.bindValue(":totalAmount", transaction.totalAmount);
+    query.bindValue(":userId", 1); // 默认用户ID为1
+    query.bindValue(":notes", transaction.notes);
+    query.bindValue(":reason", transaction.reason);
+    query.bindValue(":reflection", transaction.reflection);
 
     if (!query.exec()) {
-        qWarning() << "Failed to add transaction:" << query.lastError().text();
+        QString errorMsg = query.lastError().text();
+        qWarning() << "Failed to add transaction:" << errorMsg;
+        
+        // 添加更详细的错误信息日志
+        if (errorMsg.contains("Parameter count mismatch", Qt::CaseInsensitive)) {
+            qWarning() << "错误详情: 参数数量不匹配 - 检查数据库表结构与SQL语句是否一致";
+            qWarning() << "当前SQL语句: INSERT INTO `transaction` (stock_id, trade_type, trade_date, price, quantity, fee, total_amount, user_id, notes, reason, reflection) VALUES (:stockId, :type, :date, :price, :quantity, :fee, :totalAmount, :userId, :notes, :reason, :reflection)";
+            qWarning() << "绑定的参数数量: 11";
+        }
         return false;
     }
 
@@ -123,7 +135,7 @@ bool TransactionManager::updateTransaction(int id, const Transaction &transactio
     }
 
     QSqlQuery query(m_dbManager->database());
-    query.prepare("UPDATE `transaction` SET stock_id = :stockId, trade_type = :type, trade_date = :date, price = :price, quantity = :quantity, fee = :fee, total_amount = :totalAmount WHERE id = :id");
+    query.prepare("UPDATE `transaction` SET stock_id = :stockId, trade_type = :type, trade_date = :date, price = :price, quantity = :quantity, fee = :fee, total_amount = :totalAmount, user_id = :userId, notes = :notes, reason = :reason, reflection = :reflection WHERE id = :id");
     query.bindValue(":stockId", transaction.stockId);
     query.bindValue(":type", transaction.transactionType);
     query.bindValue(":date", transaction.transactionDate);
@@ -131,10 +143,22 @@ bool TransactionManager::updateTransaction(int id, const Transaction &transactio
     query.bindValue(":quantity", transaction.quantity);
     query.bindValue(":fee", transaction.fee);
     query.bindValue(":totalAmount", transaction.totalAmount);
+    query.bindValue(":userId", 1); // 默认用户ID为1
+    query.bindValue(":notes", transaction.notes);
+    query.bindValue(":reason", transaction.reason);
+    query.bindValue(":reflection", transaction.reflection);
     query.bindValue(":id", id);
 
     if (!query.exec()) {
-        qWarning() << "Failed to update transaction:" << query.lastError().text();
+        QString errorMsg = query.lastError().text();
+        qWarning() << "Failed to update transaction:" << errorMsg;
+        
+        // 添加更详细的错误信息日志
+        if (errorMsg.contains("Parameter count mismatch", Qt::CaseInsensitive)) {
+            qWarning() << "错误详情: 参数数量不匹配 - 检查数据库表结构与SQL语句是否一致";
+            qWarning() << "当前SQL语句: UPDATE `transaction` SET stock_id = :stockId, trade_type = :type, trade_date = :date, price = :price, quantity = :quantity, fee = :fee, total_amount = :totalAmount, user_id = :userId, notes = :notes, reason = :reason, reflection = :reflection WHERE id = :id";
+            qWarning() << "绑定的参数数量: 12";
+        }
         return false;
     }
 
@@ -178,12 +202,17 @@ Transaction TransactionManager::getTransactionById(int id)
         transaction.stockCode = query.value("code").toString();
         transaction.stockName = query.value("name").toString();
         transaction.transactionType = query.value("trade_type").toString();
-        transaction.transactionDate = query.value("trade_date").toDateTime();
+        // 读取交易日期并移除毫秒信息
+    QDateTime dateTime = query.value("trade_date").toDateTime();
+    dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
+    transaction.transactionDate = dateTime;
         transaction.price = query.value("price").toDouble();
         transaction.quantity = query.value("quantity").toInt();
         transaction.fee = query.value("fee").toDouble();
         transaction.totalAmount = query.value("total_amount").toDouble();
         transaction.notes = query.value("notes").toString();
+        transaction.reason = query.value("reason").toString();
+        transaction.reflection = query.value("reflection").toString();
     } else {
         qWarning() << "Failed to get transaction by ID:" << query.lastError().text();
     }
@@ -216,7 +245,7 @@ QSqlQueryModel* TransactionManager::getTransactionModel()
 {
     QSqlQueryModel* model = new QSqlQueryModel(this);
     QSqlQuery query(m_dbManager->database());
-    query.prepare("SELECT t.id, s.code, s.name, s.current_price, t.trade_type, t.trade_date, t.price, t.quantity, t.fee, t.total_amount FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
+    query.prepare("SELECT t.id, s.code, s.name, t.trade_type, t.trade_date, t.price, t.quantity, t.fee, t.total_amount, t.reason, t.reflection FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
     query.exec();
     model->setQuery(query);
     return model;
@@ -390,7 +419,11 @@ Transaction TransactionManager::mapQueryToTransaction(const QSqlQuery &query)
     transaction.quantity = query.value("quantity").toInt();
     transaction.fee = query.value("fee").toDouble();
     transaction.totalAmount = query.value("total_amount").toDouble();
-    transaction.notes = ""; // 数据库中没有notes字段，设置为空字符串
+    transaction.notes = query.value("notes").toString();
+    
+    // 添加交易理由和交易反思
+    transaction.reason = query.value("reason").toString();
+    transaction.reflection = query.value("reflection").toString();
 
     return transaction;
 }
@@ -409,22 +442,35 @@ bool TransactionManager::importTransactions(const QString &filePath)
     }
 
     QTextStream in(&file);
+    // Qt 6中QFile默认使用UTF-8编码，不需要额外设置
+    
     QString header = in.readLine(); // 跳过表头
-    QStringList headerFields = header.split(',');
+    if (header.isEmpty()) {
+        qWarning() << "Empty file or missing header";
+        file.close();
+        return false;
+    }
 
     bool success = true;
     int importedCount = 0;
+    int lineNumber = 1; // 记录行号，方便定位错误
 
     // 开始事务
-    m_dbManager->database().transaction();
+    if (!m_dbManager->database().transaction()) {
+        qWarning() << "Failed to start transaction";
+        file.close();
+        return false;
+    }
 
     while (!in.atEnd()) {
+        lineNumber++;
         QString line = in.readLine();
         QStringList fields = line.split(',');
 
         // 检查字段数量是否匹配
         if (fields.size() < 7) {
-            qWarning() << "Invalid line format:" << line;
+            qWarning() << "Invalid line format at line" << lineNumber << ": insufficient fields (expected at least 7)";
+            qWarning() << "Problem line:" << line;
             success = false;
             break;
         }
@@ -434,11 +480,67 @@ bool TransactionManager::importTransactions(const QString &filePath)
         transaction.stockCode = fields[0].trimmed();
         transaction.stockName = fields[1].trimmed();
         transaction.transactionType = fields[2].trimmed();
-        transaction.transactionDate = QDateTime::fromString(fields[3].trimmed(), "yyyy-MM-dd HH:mm:ss");
-        transaction.price = fields[4].trimmed().toDouble();
-        transaction.quantity = fields[5].trimmed().toInt();
-        transaction.fee = fields[6].trimmed().toDouble();
+        
+        // 尝试解析日期，支持多种格式
+        QString dateStr = fields[3].trimmed();
+        QDateTime dateTime = QDateTime::fromString(dateStr, "yyyy-MM-dd HH:mm:ss");
+        if (!dateTime.isValid()) {
+            // 尝试其他常见日期格式
+            dateTime = QDateTime::fromString(dateStr, "yyyy-MM-dd");
+            if (dateTime.isValid()) {
+                // 如果只有日期，设置时间为00:00:00
+                dateTime.setTime(QTime(0, 0, 0));
+            } else {
+                qWarning() << "Invalid date format at line" << lineNumber << ":" << dateStr;
+                success = false;
+                break;
+            }
+        }
+        transaction.transactionDate = dateTime;
+        
+        // 检查并转换价格
+        bool priceOk;
+        double price = fields[4].trimmed().toDouble(&priceOk);
+        if (!priceOk || price <= 0) {
+            qWarning() << "Invalid price at line" << lineNumber << ":" << fields[4].trimmed();
+            success = false;
+            break;
+        }
+        transaction.price = price;
+        
+        // 检查并转换数量
+        bool quantityOk;
+        int quantity = fields[5].trimmed().toInt(&quantityOk);
+        if (!quantityOk || quantity <= 0) {
+            qWarning() << "Invalid quantity at line" << lineNumber << ":" << fields[5].trimmed();
+            success = false;
+            break;
+        }
+        transaction.quantity = quantity;
+        
+        // 检查并转换费用
+        bool feeOk;
+        double fee = fields[6].trimmed().toDouble(&feeOk);
+        if (!feeOk || fee < 0) {
+            qWarning() << "Invalid fee at line" << lineNumber << ":" << fields[6].trimmed();
+            success = false;
+            break;
+        }
+        transaction.fee = fee;
+        
         transaction.totalAmount = transaction.price * transaction.quantity;
+
+        // 初始化笔记字段为空
+        transaction.notes = "";
+        
+        // 如果CSV中包含交易理由列，尝试读取
+        if (fields.size() > 7) {
+            transaction.reason = fields[7].trimmed();
+        }
+        // 如果CSV中包含交易反思列，尝试读取
+        if (fields.size() > 8) {
+            transaction.reflection = fields[8].trimmed();
+        }
 
         // 根据股票代码查找股票ID
         QSqlQuery stockQuery(m_dbManager->database());
@@ -450,12 +552,13 @@ bool TransactionManager::importTransactions(const QString &filePath)
 
             // 添加交易记录
             if (!addTransaction(transaction)) {
+                qWarning() << "Failed to add transaction at line" << lineNumber;
                 success = false;
                 break;
             }
             importedCount++;
         } else {
-            qWarning() << "Stock not found for code:" << transaction.stockCode;
+            qWarning() << "Stock not found for code at line" << lineNumber << ":" << transaction.stockCode;
             success = false;
             break;
         }
@@ -463,11 +566,15 @@ bool TransactionManager::importTransactions(const QString &filePath)
 
     // 提交或回滚事务
     if (success) {
-        m_dbManager->database().commit();
-        qInfo() << "Imported" << importedCount << "transactions successfully";
+        if (m_dbManager->database().commit()) {
+            qInfo() << "Imported" << importedCount << "transactions successfully";
+        } else {
+            qWarning() << "Failed to commit transaction";
+            success = false;
+        }
     } else {
         m_dbManager->database().rollback();
-        qWarning() << "Import failed, rolled back";
+        qWarning() << "Import failed, rolled back. Processed" << importedCount << "transactions before failure";
     }
 
     file.close();
@@ -489,13 +596,13 @@ bool TransactionManager::exportTransactions(const QString &filePath)
 
     QTextStream out(&file);
 
-    // 写入表头
-    out << "股票代码,股票名称,交易类型,交易日期,价格,数量,费用,总金额\n";
+    // 写入表头，包含新添加的交易理由和交易反思字段
+    out << "股票代码,股票名称,交易类型,交易日期,价格,数量,费用,总金额,交易理由,交易反思\n";
 
     // 获取所有交易记录
     QList<Transaction> transactions = getAllTransactions();
 
-    // 写入交易记录
+    // 写入交易记录，包含交易理由和交易反思字段
     for (const Transaction& transaction : transactions) {
         out << transaction.stockCode << ","
             << transaction.stockName << ","
@@ -504,7 +611,9 @@ bool TransactionManager::exportTransactions(const QString &filePath)
             << QString::number(transaction.price, 'f', 2) << ","
             << QString::number(transaction.quantity) << ","
             << QString::number(transaction.fee, 'f', 2) << ","
-            << QString::number(transaction.totalAmount, 'f', 2) << "\n";
+            << QString::number(transaction.totalAmount, 'f', 2) << ","
+            << transaction.reason << ","
+            << transaction.reflection << "\n";
     }
 
     file.close();
