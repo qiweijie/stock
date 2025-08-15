@@ -319,7 +319,7 @@ QList<Transaction> TransactionManager::getTransactionsByType(const QString &type
     return transactions;
 }
 
-QList<Transaction> TransactionManager::searchTransactions(const QString &keyword)
+QList<Transaction> TransactionManager::searchTransactions(const QString &keyword, int stockId)
 {
     QList<Transaction> transactions;
 
@@ -332,21 +332,38 @@ QList<Transaction> TransactionManager::searchTransactions(const QString &keyword
     QSqlQuery query(m_dbManager->getDatabase());
     QString sqlQuery;
 
-    // 如果关键词为空，查询所有交易记录
-    if (keyword.isEmpty()) {
+    // 构建查询条件
+    if (keyword.isEmpty() && stockId == -1) {
+        // 查询所有交易记录
         sqlQuery = "SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC";
         query.prepare(sqlQuery);
-    } else {
+    } else if (!keyword.isEmpty() && stockId == -1) {
+        // 仅按关键词搜索
         sqlQuery = "SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE s.code LIKE :keyword OR s.name LIKE :keyword ORDER BY t.trade_date DESC";
         query.prepare(sqlQuery);
+        query.bindValue(":keyword", QString("%1%").arg(keyword));
+    } else if (keyword.isEmpty() && stockId != -1) {
+        // 仅按股票ID筛选
+        sqlQuery = "SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.stock_id = :stockId ORDER BY t.trade_date DESC";
+        query.prepare(sqlQuery);
+        query.bindValue(":stockId", stockId);
+    } else {
+        // 同时按关键词和股票ID筛选
+        sqlQuery = "SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.stock_id = :stockId AND (s.code LIKE :keyword OR s.name LIKE :keyword) ORDER BY t.trade_date DESC";
+        query.prepare(sqlQuery);
+        query.bindValue(":stockId", stockId);
         query.bindValue(":keyword", QString("%1%").arg(keyword));
     }
 
     qDebug() << "执行SQL查询: " << sqlQuery;
-    if (keyword.isEmpty()) {
+    if (keyword.isEmpty() && stockId == -1) {
         qDebug() << "查询所有交易记录";
-    } else {
+    } else if (!keyword.isEmpty() && stockId == -1) {
         qDebug() << "搜索关键词: " << keyword;
+    } else if (keyword.isEmpty() && stockId != -1) {
+        qDebug() << "按股票ID筛选: " << stockId;
+    } else {
+        qDebug() << "搜索关键词: " << keyword << " 且 按股票ID筛选: " << stockId;
     }
 
     if (query.exec()) {

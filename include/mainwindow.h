@@ -49,6 +49,8 @@ private:
     void initConnections();
     // 加载数据
     void loadData();
+    // 初始化股票下拉框
+    void initStockComboBox();
     // 加载股票数据
     void loadStockData();
     // 加载交易数据

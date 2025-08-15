@@ -45,6 +45,12 @@ MainWindow::MainWindow(QWidget *parent)
     // 加载数据
     loadData();
 
+    // 设置时间选择器默认值为最近半年
+    QDate endDate = QDate::currentDate();
+    QDate startDate = endDate.addMonths(-6);
+    ui->startDateEdit->setDate(startDate);
+    ui->endDateEdit->setDate(endDate);
+
     // 设置窗口属性
     setWindowTitle("股票交易记录软件");
     resize(1024, 768);
@@ -349,6 +355,34 @@ void MainWindow::loadData()
 {
     // 加载交易数据
     loadTransactionData();
+    // 初始化股票下拉框
+    initStockComboBox();
+}
+
+void MainWindow::initStockComboBox()
+{
+    // 清空下拉框
+    ui->stockComboBox->clear();
+    ui->stockComboBox->setPlaceholderText("选择股票");
+
+    // 从股票管理器获取所有股票
+    QVector<StockInfo> stocks = m_stockManager->getAllStocks();
+    if (stocks.isEmpty()) {
+        qDebug() << "没有找到股票数据";
+        return;
+    }
+
+    // 添加股票到下拉框
+    for (const StockInfo &stock : stocks) {
+        ui->stockComboBox->addItem(stock.code + " - " + stock.name, stock.id);
+    }
+
+    // 设置默认值（可选）
+    if (!stocks.isEmpty()) {
+        ui->stockComboBox->setCurrentIndex(0);
+    }
+
+    qDebug() << "已初始化股票下拉框，加载了" << stocks.size() << "支股票";
 }
 
 void MainWindow::loadStockData()
@@ -425,8 +459,35 @@ void MainWindow::loadTransactionData()
 void MainWindow::onSearchTransaction()
 {
     QString keyword = ui->searchLineEdit->text();
-    // 实现搜索功能
-    QList<Transaction> transactions = m_transactionManager->searchTransactions(keyword);
+    int selectedStockId = -1;
+
+    // 获取选中的股票ID
+    if (ui->stockComboBox->currentIndex() != -1) {
+        selectedStockId = ui->stockComboBox->currentData().toInt();
+    }
+
+    // 获取时间范围
+    QDate startDate = ui->startDateEdit->date();
+    QDate endDate = ui->endDateEdit->date();
+    QDateTime startDateTime(startDate, QTime(0, 0, 0));
+    QDateTime endDateTime(endDate, QTime(23, 59, 59));
+
+    // 先按时间范围筛选
+    QList<Transaction> transactions = m_transactionManager->getTransactionsByDateRange(startDateTime, endDateTime);
+
+    // 然后应用关键词和股票ID筛选
+    if (!keyword.isEmpty() || selectedStockId != -1) {
+        QList<Transaction> filteredTransactions;
+        for (const Transaction &t : transactions) {
+            bool keywordMatch = keyword.isEmpty() || t.stockCode.contains(keyword, Qt::CaseInsensitive) || t.stockName.contains(keyword, Qt::CaseInsensitive);
+            bool stockIdMatch = (selectedStockId == -1) || (t.stockId == selectedStockId);
+            
+            if (keywordMatch && stockIdMatch) {
+                filteredTransactions.append(t);
+            }
+        }
+        transactions = filteredTransactions;
+    }
 
     // 创建模型并设置表头
     QStandardItemModel *model = new QStandardItemModel(transactions.size(), 9, this);

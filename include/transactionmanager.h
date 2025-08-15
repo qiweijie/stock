@@ -62,8 +62,8 @@ public:
     // 获取交易数据模型
     QSqlQueryModel* getTransactionModel();
 
-    // 搜索交易记录
-    QList<Transaction> searchTransactions(const QString &keyword);
+    // 搜索交易记录（支持关键词和股票ID筛选）
+    QList<Transaction> searchTransactions(const QString &keyword, int stockId = -1);
 
     // 导入交易记录
     bool importTransactions(const QString &filePath);
