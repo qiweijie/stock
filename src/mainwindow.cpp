@@ -200,6 +200,9 @@ void MainWindow::initConnections()
     // 连接交易页面上的导入导出按钮
     connect(ui->importButton, &QPushButton::clicked, this, &MainWindow::onImportTransactions);
     connect(ui->exportButton, &QPushButton::clicked, this, &MainWindow::onExportTransactions);
+    
+    // 连接退出动作
+    connect(ui->actionExit, &QAction::triggered, this, &MainWindow::close);
     // 统计图表更新连接已移除
     // connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
     // // 股票数据更新时也更新统计图表
