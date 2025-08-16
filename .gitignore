@@ -1,2 +1,11 @@
 /build/
 *.ps1
+release/
+build/
+*.pro.user
+*.user
+*.o
+*.obj
+*.moc
+Makefile
+.qmake.stash

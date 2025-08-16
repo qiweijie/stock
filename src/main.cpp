@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QMessageBox>
 #include <QDebug>
+#include <QIcon>
 
 int main(int argc, char *argv[])
 {
@@ -15,6 +16,9 @@ int main(int argc, char *argv[])
     a.setApplicationVersion("1.0.0");
     a.setOrganizationName("个人开发");
     a.setOrganizationDomain("example.com");
+    
+    // 设置应用程序图标
+    a.setWindowIcon(QIcon(":/app_icon.ico"));
 
     try {
         MainWindow w;

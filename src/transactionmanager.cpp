@@ -549,14 +549,20 @@ bool TransactionManager::importTransactions(const QString &filePath)
         // 初始化笔记字段为空
         transaction.notes = "";
         
-        // 如果CSV中包含交易理由列，尝试读取
-        if (fields.size() > 7) {
-            transaction.reason = fields[7].trimmed();
-        }
-        // 如果CSV中包含交易反思列，尝试读取
+        // 根据CSV文件结构，正确的字段顺序是：
+        // 0:股票代码, 1:股票名称, 2:交易类型, 3:交易日期, 4:价格, 5:数量, 6:费用, 7:总金额, 8:交易理由, 9:交易反思
+        
+        // 如果CSV中包含交易理由列，从fields[8]读取
         if (fields.size() > 8) {
-            transaction.reflection = fields[8].trimmed();
+            transaction.reason = fields[8].trimmed();
         }
+        // 如果CSV中包含交易反思列，从fields[9]读取
+        if (fields.size() > 9) {
+            transaction.reflection = fields[9].trimmed();
+        }
+        
+        // 忽略CSV中的总金额字段，因为我们是根据价格和数量计算得出的
+        qDebug() << "导入记录详情: 股票代码=" << transaction.stockCode << ", 交易理由=" << transaction.reason << ", 交易反思=" << transaction.reflection;
 
         // 根据股票代码查找股票ID
         QSqlQuery stockQuery(m_dbManager->database());

@@ -1,6 +1,6 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
   <qresource>
-    <!-- 空资源文件 -->
+    <file alias="app_icon.ico">resources/app_icon.ico</file>
   </qresource>
 </RCC>
