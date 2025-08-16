@@ -64,6 +64,12 @@ fi
 echo "正在复制可执行文件..."
 cp -f "release/$PROJECT_NAME.exe" "$RELEASE_DIR/"
 
+# 复制MinGW运行时依赖库
+echo "正在复制MinGW运行时依赖库..."
+cp -f "$(pwd)/../deps/libgcc_s_seh-1.dll" "$RELEASE_DIR/"
+cp -f "$(pwd)/../deps/libstdc++-6.dll" "$RELEASE_DIR/"
+cp -f "$(pwd)/../deps/libwinpthread-1.dll" "$RELEASE_DIR/"
+
 # 进入发布目录收集依赖
 echo "正在收集依赖项..."
 cd "$RELEASE_DIR"
