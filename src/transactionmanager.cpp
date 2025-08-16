@@ -203,9 +203,9 @@ Transaction TransactionManager::getTransactionById(int id)
         transaction.stockName = query.value("name").toString();
         transaction.transactionType = query.value("trade_type").toString();
         // 读取交易日期并移除毫秒信息
-    QDateTime dateTime = query.value("trade_date").toDateTime();
-    dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
-    transaction.transactionDate = dateTime;
+        QDateTime dateTime = query.value("trade_date").toDateTime();
+        dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
+        transaction.transactionDate = dateTime;
         transaction.price = query.value("price").toDouble();
         transaction.quantity = query.value("quantity").toInt();
         transaction.fee = query.value("fee").toDouble();
@@ -245,7 +245,8 @@ QSqlQueryModel* TransactionManager::getTransactionModel()
 {
     QSqlQueryModel* model = new QSqlQueryModel(this);
     QSqlQuery query(m_dbManager->database());
-    query.prepare("SELECT t.id, s.code, s.name, t.trade_type, t.trade_date, t.price, t.quantity, t.fee, t.total_amount, t.reason, t.reflection FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
+    // 在SQL查询中格式化日期，只保留年月日和小时
+    query.prepare("SELECT t.id, s.code, s.name, t.trade_type, strftime('%Y-%m-%d %H', t.trade_date, 'localtime') as formatted_date, t.price, t.quantity, t.fee, t.total_amount, t.reason, t.reflection FROM `transaction` t JOIN stock s ON t.stock_id = s.id ORDER BY t.trade_date DESC");
     query.exec();
     model->setQuery(query);
     return model;
@@ -414,7 +415,10 @@ Transaction TransactionManager::mapQueryToTransaction(const QSqlQuery &query)
     transaction.stockCode = query.value("code").toString();
     transaction.stockName = query.value("name").toString();
     transaction.transactionType = query.value("trade_type").toString();
-    transaction.transactionDate = query.value("trade_date").toDateTime();
+    // 读取交易日期并移除毫秒信息
+    QDateTime dateTime = query.value("trade_date").toDateTime();
+    dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
+    transaction.transactionDate = dateTime;
     transaction.price = query.value("price").toDouble();
     transaction.quantity = query.value("quantity").toInt();
     transaction.fee = query.value("fee").toDouble();

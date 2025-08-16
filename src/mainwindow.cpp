@@ -53,7 +53,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // 设置窗口属性
     setWindowTitle("股票交易记录软件");
-    resize(1024, 768);
+    showMaximized(); // 默认全屏显示
 
     // 默认显示交易记录页面
     ui->contentStackedWidget->setCurrentWidget(ui->transactionPage);
@@ -151,6 +151,9 @@ void MainWindow::initConnections()
         // 重新加载交易数据并正确格式化日期
         loadTransactionData();
     });
+    
+    // 确保初始加载交易数据时也能正确格式化日期
+    loadTransactionData();
 
     connect(ui->stockNavButton, &QPushButton::clicked, this, [this]() {
         ui->contentStackedWidget->setCurrentWidget(ui->stockPage);
@@ -367,6 +370,9 @@ void MainWindow::initStockComboBox()
     ui->stockComboBox->clear();
     ui->stockComboBox->setPlaceholderText("选择股票");
 
+    // 添加"全部股票"选项
+    ui->stockComboBox->addItem("全部股票", -1);
+
     // 从股票管理器获取所有股票
     QVector<StockInfo> stocks = m_stockManager->getAllStocks();
     if (stocks.isEmpty()) {
@@ -379,10 +385,8 @@ void MainWindow::initStockComboBox()
         ui->stockComboBox->addItem(stock.code + " - " + stock.name, stock.id);
     }
 
-    // 设置默认值（可选）
-    if (!stocks.isEmpty()) {
-        ui->stockComboBox->setCurrentIndex(0);
-    }
+    // 默认选择"全部股票"
+    ui->stockComboBox->setCurrentIndex(0);
 
     qDebug() << "已初始化股票下拉框，加载了" << stocks.size() << "支股票";
 }
@@ -401,66 +405,45 @@ void MainWindow::loadStockData()
 
 void MainWindow::loadTransactionData()
 {
-    // 加载交易数据
-    QSqlQueryModel *transactionModel = m_transactionManager->getTransactionModel();
-    ui->transactionTableView->setModel(transactionModel);
+    // 从交易管理器获取所有交易记录
+    QList<Transaction> transactions = m_transactionManager->getAllTransactions();
 
-    // 设置列标题
-    transactionModel->setHeaderData(0, Qt::Horizontal, "ID");
-    transactionModel->setHeaderData(1, Qt::Horizontal, "股票代码");
-    transactionModel->setHeaderData(2, Qt::Horizontal, "股票名称");
-    transactionModel->setHeaderData(3, Qt::Horizontal, "交易类型");
-    transactionModel->setHeaderData(4, Qt::Horizontal, "交易日期");
-    transactionModel->setHeaderData(5, Qt::Horizontal, "价格");
-    transactionModel->setHeaderData(6, Qt::Horizontal, "数量");
-    transactionModel->setHeaderData(7, Qt::Horizontal, "费用");
-    transactionModel->setHeaderData(8, Qt::Horizontal, "总金额");
-    transactionModel->setHeaderData(9, Qt::Horizontal, "交易理由");
-    transactionModel->setHeaderData(10, Qt::Horizontal, "交易反思");
+    // 创建标准项目模型
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 11, this);
+    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
 
-    // 为日期列设置格式化显示
-    for (int row = 0; row < transactionModel->rowCount(); ++row) {
-        QModelIndex index = transactionModel->index(row, 4); // 交易日期列
-        // 先尝试直接转为QDateTime
-        QDateTime dateTime = transactionModel->data(index).toDateTime();
-        // 如果转换失败，尝试从字符串解析（处理带T的ISO格式）
-        if (!dateTime.isValid()) {
-            QString dateStr = transactionModel->data(index).toString();
-            dateTime = QDateTime::fromString(dateStr, Qt::ISODate);
-        }
-        // 格式化显示为yyyy-MM-dd HH（无毫秒，空格分隔）
-        if (dateTime.isValid()) {
-            // 移除毫秒信息
-            dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
-            // 手动拼接年月日小时，不使用toString
-            QString formattedDate = QString("%1-%2-%3 %4")
-                .arg(dateTime.date().year(), 4, 10, QLatin1Char('0'))
-                .arg(dateTime.date().month(), 2, 10, QLatin1Char('0'))
-                .arg(dateTime.date().day(), 2, 10, QLatin1Char('0'))
-                .arg(dateTime.time().hour(), 2, 10, QLatin1Char('0'));
-            transactionModel->setData(index, formattedDate);
-        }
+    // 填充数据
+    for (int row = 0; row < transactions.size(); ++row) {
+        const Transaction &t = transactions[row];
+        model->setItem(row, 0, new QStandardItem(QString::number(t.id)));
+        model->setItem(row, 1, new QStandardItem(t.stockCode));
+        model->setItem(row, 2, new QStandardItem(t.stockName));
+        model->setItem(row, 3, new QStandardItem(t.transactionType));
+        // 确保交易日期正确格式化显示，无毫秒，空格分隔
+        QDateTime dateTime = t.transactionDate;
+        // 移除毫秒信息
+        dateTime.setTime(QTime(dateTime.time().hour(), dateTime.time().minute(), dateTime.time().second()));
+        // 手动拼接年月日小时，不使用toString
+        QString formattedDate = QString("%1-%2-%3 %4")
+            .arg(dateTime.date().year(), 4, 10, QLatin1Char('0'))
+            .arg(dateTime.date().month(), 2, 10, QLatin1Char('0'))
+            .arg(dateTime.date().day(), 2, 10, QLatin1Char('0'))
+            .arg(dateTime.time().hour(), 2, 10, QLatin1Char('0'));
+        model->setItem(row, 4, new QStandardItem(formattedDate));
+        model->setItem(row, 5, new QStandardItem(QString::number(t.price, 'f', 2)));
+        model->setItem(row, 6, new QStandardItem(QString::number(t.quantity)));
+        model->setItem(row, 7, new QStandardItem(QString::number(t.fee, 'f', 2)));
+        model->setItem(row, 8, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
+        model->setItem(row, 9, new QStandardItem(t.reason));
+        model->setItem(row, 10, new QStandardItem(t.reflection));
     }
 
-    // 格式化交易类型显示
-    for (int row = 0; row < transactionModel->rowCount(); ++row) {
-        QModelIndex index = transactionModel->index(row, 3); // 交易类型列
-        QString tradeType = transactionModel->data(index).toString();
-        // 确保交易类型正确显示
-        if (tradeType != "买入" && tradeType != "卖出") {
-            // 如果交易类型不是"买入"或"卖出"，尝试从数据库重新获取
-            QSqlQuery query(m_dbManager->database());
-            int transactionId = transactionModel->data(transactionModel->index(row, 0)).toInt();
-            query.prepare("SELECT trade_type FROM `transaction` WHERE id = :id");
-            query.bindValue(":id", transactionId);
-            if (query.exec() && query.next()) {
-                QString actualTradeType = query.value(0).toString();
-                transactionModel->setData(index, actualTradeType);
-            } else {
-                transactionModel->setData(index, "未知");
-            }
-        }
+    // 先断开旧模型的连接，避免内存泄漏
+    if (ui->transactionTableView->model()) {
+        disconnect(ui->transactionTableView->model(), nullptr, ui->transactionTableView, nullptr);
     }
+
+    ui->transactionTableView->setModel(model);
 
     // 禁用文本省略，确保完整显示
     ui->transactionTableView->setTextElideMode(Qt::ElideNone);
@@ -480,7 +463,7 @@ void MainWindow::loadTransactionData()
     ui->transactionTableView->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     
     // 对其他列设置为根据内容调整模式
-    for (int i = 0; i < transactionModel->columnCount(); ++i) {
+    for (int i = 0; i < model->columnCount(); ++i) {
         if (i != 9 && i != 10) {
             ui->transactionTableView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::ResizeToContents);
         }
@@ -857,6 +840,8 @@ void MainWindow::onStockDataUpdated()
 {
     // 重新加载股票数据
     loadStockData();
+    // 重新初始化股票下拉框，确保新增股票能够显示
+    initStockComboBox();
 
     m_statusLabel->setText("股票数据已更新");
 
