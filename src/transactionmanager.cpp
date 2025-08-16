@@ -305,11 +305,18 @@ QList<Transaction> TransactionManager::getTransactionsByDateRange(const QDateTim
         return transactions;
     }
 
+    // 处理日期时间，移除毫秒信息，确保与mapQueryToTransaction方法中的处理一致
+    QDateTime adjustedStartDate = startDate;
+    adjustedStartDate.setTime(QTime(adjustedStartDate.time().hour(), adjustedStartDate.time().minute(), adjustedStartDate.time().second()));
+    
+    QDateTime adjustedEndDate = endDate;
+    adjustedEndDate.setTime(QTime(adjustedEndDate.time().hour(), adjustedEndDate.time().minute(), adjustedEndDate.time().second()));
+
     // 使用DatabaseManager提供的数据库连接创建查询对象
     QSqlQuery query(m_dbManager->getDatabase());
     query.prepare("SELECT t.*, s.code, s.name FROM `transaction` t JOIN stock s ON t.stock_id = s.id WHERE t.trade_date BETWEEN :startDate AND :endDate ORDER BY t.trade_date DESC");
-    query.bindValue(":startDate", startDate);
-    query.bindValue(":endDate", endDate);
+    query.bindValue(":startDate", adjustedStartDate);
+    query.bindValue(":endDate", adjustedEndDate);
 
     if (query.exec()) {
         while (query.next()) {
@@ -434,14 +441,16 @@ Transaction TransactionManager::mapQueryToTransaction(const QSqlQuery &query)
 
 bool TransactionManager::importTransactions(const QString &filePath)
 {
+    qInfo() << "开始导入交易记录，文件路径：" << filePath;
+    
     if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
-        qWarning() << "Database not connected";
+        qWarning() << "数据库未连接，无法导入交易记录";
         return false;
     }
 
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qWarning() << "Failed to open file for import:" << file.errorString();
+        qWarning() << "无法打开导入文件：" << file.errorString();
         return false;
     }
 
@@ -449,8 +458,9 @@ bool TransactionManager::importTransactions(const QString &filePath)
     // Qt 6中QFile默认使用UTF-8编码，不需要额外设置
     
     QString header = in.readLine(); // 跳过表头
+    qInfo() << "导入文件表头：" << header;
     if (header.isEmpty()) {
-        qWarning() << "Empty file or missing header";
+        qWarning() << "导入文件为空或缺少表头";
         file.close();
         return false;
     }
@@ -461,10 +471,11 @@ bool TransactionManager::importTransactions(const QString &filePath)
 
     // 开始事务
     if (!m_dbManager->database().transaction()) {
-        qWarning() << "Failed to start transaction";
+        qWarning() << "无法开始数据库事务";
         file.close();
         return false;
     }
+    qInfo() << "数据库事务已开始，准备导入数据";
 
     while (!in.atEnd()) {
         lineNumber++;
@@ -473,8 +484,8 @@ bool TransactionManager::importTransactions(const QString &filePath)
 
         // 检查字段数量是否匹配
         if (fields.size() < 7) {
-            qWarning() << "Invalid line format at line" << lineNumber << ": insufficient fields (expected at least 7)";
-            qWarning() << "Problem line:" << line;
+            qWarning() << "第" << lineNumber << "行格式无效：字段数量不足（至少需要7个字段）";
+            qWarning() << "问题行内容：" << line;
             success = false;
             break;
         }
@@ -495,18 +506,19 @@ bool TransactionManager::importTransactions(const QString &filePath)
                 // 如果只有日期，设置时间为00:00:00
                 dateTime.setTime(QTime(0, 0, 0));
             } else {
-                qWarning() << "Invalid date format at line" << lineNumber << ":" << dateStr;
+                qWarning() << "第" << lineNumber << "行日期格式无效：" << dateStr;
                 success = false;
                 break;
             }
         }
+        qDebug() << "第" << lineNumber << "行，股票代码：" << transaction.stockCode << "，交易类型：" << transaction.transactionType << "，日期：" << dateTime.toString("yyyy-MM-dd HH:mm:ss");
         transaction.transactionDate = dateTime;
         
         // 检查并转换价格
         bool priceOk;
         double price = fields[4].trimmed().toDouble(&priceOk);
         if (!priceOk || price <= 0) {
-            qWarning() << "Invalid price at line" << lineNumber << ":" << fields[4].trimmed();
+            qWarning() << "第" << lineNumber << "行价格无效：" << fields[4].trimmed();
             success = false;
             break;
         }
@@ -516,7 +528,7 @@ bool TransactionManager::importTransactions(const QString &filePath)
         bool quantityOk;
         int quantity = fields[5].trimmed().toInt(&quantityOk);
         if (!quantityOk || quantity <= 0) {
-            qWarning() << "Invalid quantity at line" << lineNumber << ":" << fields[5].trimmed();
+            qWarning() << "第" << lineNumber << "行数量无效：" << fields[5].trimmed();
             success = false;
             break;
         }
@@ -526,7 +538,7 @@ bool TransactionManager::importTransactions(const QString &filePath)
         bool feeOk;
         double fee = fields[6].trimmed().toDouble(&feeOk);
         if (!feeOk || fee < 0) {
-            qWarning() << "Invalid fee at line" << lineNumber << ":" << fields[6].trimmed();
+            qWarning() << "第" << lineNumber << "行费用无效：" << fields[6].trimmed();
             success = false;
             break;
         }
@@ -553,16 +565,18 @@ bool TransactionManager::importTransactions(const QString &filePath)
 
         if (stockQuery.exec() && stockQuery.next()) {
             transaction.stockId = stockQuery.value(0).toInt();
+            qDebug() << "找到股票ID：" << transaction.stockId << "（股票代码：" << transaction.stockCode << "）";
 
             // 添加交易记录
             if (!addTransaction(transaction)) {
-                qWarning() << "Failed to add transaction at line" << lineNumber;
+                qWarning() << "无法添加第" << lineNumber << "行的交易记录";
                 success = false;
                 break;
             }
             importedCount++;
+            qDebug() << "已成功导入第" << importedCount << "条记录";
         } else {
-            qWarning() << "Stock not found for code at line" << lineNumber << ":" << transaction.stockCode;
+            qWarning() << "在第" << lineNumber << "行找不到股票代码对应的股票：" << transaction.stockCode;
             success = false;
             break;
         }
@@ -571,30 +585,33 @@ bool TransactionManager::importTransactions(const QString &filePath)
     // 提交或回滚事务
     if (success) {
         if (m_dbManager->database().commit()) {
-            qInfo() << "Imported" << importedCount << "transactions successfully";
+            qInfo() << "成功导入" << importedCount << "条交易记录";
         } else {
-            qWarning() << "Failed to commit transaction";
+            qWarning() << "提交数据库事务失败";
             success = false;
         }
     } else {
         m_dbManager->database().rollback();
-        qWarning() << "Import failed, rolled back. Processed" << importedCount << "transactions before failure";
+        qWarning() << "导入失败，已回滚事务。在失败前处理了" << importedCount << "条交易记录";
     }
 
     file.close();
+    qInfo() << "导入过程已完成，结果：" << (success ? "成功" : "失败");
     return success;
 }
 
 bool TransactionManager::exportTransactions(const QString &filePath)
 {
+    qInfo() << "开始导出交易记录，文件路径：" << filePath;
+    
     if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
-        qWarning() << "Database not connected";
+        qWarning() << "数据库未连接，无法导出交易记录";
         return false;
     }
 
     QFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qWarning() << "Failed to open file for export:" << file.errorString();
+        qWarning() << "无法打开导出文件：" << file.errorString();
         return false;
     }
 
@@ -602,10 +619,13 @@ bool TransactionManager::exportTransactions(const QString &filePath)
 
     // 写入表头，包含新添加的交易理由和交易反思字段
     out << "股票代码,股票名称,交易类型,交易日期,价格,数量,费用,总金额,交易理由,交易反思\n";
+    qInfo() << "已写入导出文件表头";
 
     // 获取所有交易记录
     QList<Transaction> transactions = getAllTransactions();
+    qInfo() << "获取到" << transactions.size() << "条交易记录准备导出";
 
+    int exportedCount = 0;
     // 写入交易记录，包含交易理由和交易反思字段
     for (const Transaction& transaction : transactions) {
         out << transaction.stockCode << ","
@@ -618,9 +638,15 @@ bool TransactionManager::exportTransactions(const QString &filePath)
             << QString::number(transaction.totalAmount, 'f', 2) << ","
             << transaction.reason << ","
             << transaction.reflection << "\n";
+            
+        exportedCount++;
+        // 每导出100条记录记录一次日志
+        if (exportedCount % 100 == 0) {
+            qInfo() << "已导出" << exportedCount << "条交易记录";
+        }
     }
 
     file.close();
-    qInfo() << "Exported" << transactions.size() << "transactions successfully";
+    qInfo() << "成功导出" << transactions.size() << "条交易记录到文件";
     return true;
 }

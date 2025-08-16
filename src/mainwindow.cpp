@@ -197,6 +197,9 @@ void MainWindow::initConnections()
     // 连接导入导出交易记录操作
     connect(ui->actionImport_Transactions, &QAction::triggered, this, &MainWindow::onImportTransactions);
     connect(ui->actionExport_Transactions, &QAction::triggered, this, &MainWindow::onExportTransactions);
+    // 连接交易页面上的导入导出按钮
+    connect(ui->importButton, &QPushButton::clicked, this, &MainWindow::onImportTransactions);
+    connect(ui->exportButton, &QPushButton::clicked, this, &MainWindow::onExportTransactions);
     // 统计图表更新连接已移除
     // connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::updateStatisticsChart);
     // // 股票数据更新时也更新统计图表
