@@ -187,6 +187,9 @@ void MainWindow::initConnections()
     connect(m_stockManager, &StockManager::dataUpdated, this, &MainWindow::onStockDataUpdated);
     connect(m_transactionManager, &TransactionManager::dataUpdated, this, &MainWindow::onTransactionDataUpdated);
 
+    // 连接表格双击事件
+    connect(ui->transactionTableView, &QTableView::doubleClicked, this, &MainWindow::onTransactionTableDoubleClicked);
+
     // 连接备份和恢复操作
     connect(ui->actionBackup_Now, &QAction::triggered, this, &MainWindow::onBackupNow);
     connect(ui->actionRestore_Data, &QAction::triggered, this, &MainWindow::onRestoreData);
@@ -414,17 +417,16 @@ void MainWindow::loadTransactionData()
     // 从交易管理器获取所有交易记录
     QList<Transaction> transactions = m_transactionManager->getAllTransactions();
 
-    // 创建标准项目模型
-    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 11, this);
-    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
+    // 创建标准项目模型，不包含ID列
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 10, this);
+    model->setHorizontalHeaderLabels({"股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
 
-    // 填充数据
+    // 填充数据，不显示ID列
     for (int row = 0; row < transactions.size(); ++row) {
         const Transaction &t = transactions[row];
-        model->setItem(row, 0, new QStandardItem(QString::number(t.id)));
-        model->setItem(row, 1, new QStandardItem(t.stockCode));
-        model->setItem(row, 2, new QStandardItem(t.stockName));
-        model->setItem(row, 3, new QStandardItem(t.transactionType));
+        model->setItem(row, 0, new QStandardItem(t.stockCode));
+        model->setItem(row, 1, new QStandardItem(t.stockName));
+        model->setItem(row, 2, new QStandardItem(t.transactionType));
         // 确保交易日期正确格式化显示，无毫秒，空格分隔
         QDateTime dateTime = t.transactionDate;
         // 移除毫秒信息
@@ -435,13 +437,13 @@ void MainWindow::loadTransactionData()
             .arg(dateTime.date().month(), 2, 10, QLatin1Char('0'))
             .arg(dateTime.date().day(), 2, 10, QLatin1Char('0'))
             .arg(dateTime.time().hour(), 2, 10, QLatin1Char('0'));
-        model->setItem(row, 4, new QStandardItem(formattedDate));
-        model->setItem(row, 5, new QStandardItem(QString::number(t.price, 'f', 2)));
-        model->setItem(row, 6, new QStandardItem(QString::number(t.quantity)));
-        model->setItem(row, 7, new QStandardItem(QString::number(t.fee, 'f', 2)));
-        model->setItem(row, 8, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
-        model->setItem(row, 9, new QStandardItem(t.reason));
-        model->setItem(row, 10, new QStandardItem(t.reflection));
+        model->setItem(row, 3, new QStandardItem(formattedDate));
+        model->setItem(row, 4, new QStandardItem(QString::number(t.price, 'f', 2)));
+        model->setItem(row, 5, new QStandardItem(QString::number(t.quantity)));
+        model->setItem(row, 6, new QStandardItem(QString::number(t.fee, 'f', 2)));
+        model->setItem(row, 7, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
+        model->setItem(row, 8, new QStandardItem(t.reason));
+        model->setItem(row, 9, new QStandardItem(t.reflection));
     }
 
     // 先断开旧模型的连接，避免内存泄漏
@@ -455,12 +457,12 @@ void MainWindow::loadTransactionData()
     ui->transactionTableView->setTextElideMode(Qt::ElideNone);
     
     // 设置交易理由和交易反思列为固定宽度模式，并限制最大宽度
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(8, QHeaderView::Fixed);
     ui->transactionTableView->horizontalHeader()->setSectionResizeMode(9, QHeaderView::Fixed);
-    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(10, QHeaderView::Fixed);
     
     // 为交易理由和交易反思列设置固定宽度（限制最大宽度），并启用自动换行
-    ui->transactionTableView->setColumnWidth(9, 200);  // 交易理由列，限制宽度为200px
-    ui->transactionTableView->setColumnWidth(10, 250); // 交易反思列，限制宽度为250px
+    ui->transactionTableView->setColumnWidth(8, 200);  // 交易理由列，限制宽度为200px
+    ui->transactionTableView->setColumnWidth(9, 250); // 交易反思列，限制宽度为250px
     
     // 设置表格单元格自动换行
     ui->transactionTableView->setWordWrap(true);
@@ -470,7 +472,7 @@ void MainWindow::loadTransactionData()
     
     // 对其他列设置为根据内容调整模式
     for (int i = 0; i < model->columnCount(); ++i) {
-        if (i != 9 && i != 10) {
+        if (i != 8 && i != 9) {
             ui->transactionTableView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::ResizeToContents);
         }
     }
@@ -513,17 +515,16 @@ void MainWindow::onSearchTransaction()
         transactions = filteredTransactions;
     }
 
-    // 创建模型并设置表头
-    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 11, this);
-    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
+    // 创建模型并设置表头，不包含ID列
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 10, this);
+    model->setHorizontalHeaderLabels({"股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
 
-    // 填充数据
+    // 填充数据，不显示ID列
     for (int row = 0; row < transactions.size(); ++row) {
         const Transaction &t = transactions[row];
-        model->setItem(row, 0, new QStandardItem(QString::number(t.id)));
-        model->setItem(row, 1, new QStandardItem(t.stockCode));
-        model->setItem(row, 2, new QStandardItem(t.stockName));
-        model->setItem(row, 3, new QStandardItem(t.transactionType));
+        model->setItem(row, 0, new QStandardItem(t.stockCode));
+        model->setItem(row, 1, new QStandardItem(t.stockName));
+        model->setItem(row, 2, new QStandardItem(t.transactionType));
         // 确保交易日期正确格式化显示，无毫秒，空格分隔
         QDateTime dateTime = t.transactionDate;
         // 移除毫秒信息
@@ -534,13 +535,13 @@ void MainWindow::onSearchTransaction()
             .arg(dateTime.date().month(), 2, 10, QLatin1Char('0'))
             .arg(dateTime.date().day(), 2, 10, QLatin1Char('0'))
             .arg(dateTime.time().hour(), 2, 10, QLatin1Char('0'));
-        model->setItem(row, 4, new QStandardItem(formattedDate));
-        model->setItem(row, 5, new QStandardItem(QString::number(t.price, 'f', 2)));
-        model->setItem(row, 6, new QStandardItem(QString::number(t.quantity)));
-        model->setItem(row, 7, new QStandardItem(QString::number(t.fee, 'f', 2)));
-        model->setItem(row, 8, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
-        model->setItem(row, 9, new QStandardItem(t.reason));
-        model->setItem(row, 10, new QStandardItem(t.reflection));
+        model->setItem(row, 3, new QStandardItem(formattedDate));
+        model->setItem(row, 4, new QStandardItem(QString::number(t.price, 'f', 2)));
+        model->setItem(row, 5, new QStandardItem(QString::number(t.quantity)));
+        model->setItem(row, 6, new QStandardItem(QString::number(t.fee, 'f', 2)));
+        model->setItem(row, 7, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
+        model->setItem(row, 8, new QStandardItem(t.reason));
+        model->setItem(row, 9, new QStandardItem(t.reflection));
     }
 
     // 先断开旧模型的连接，避免内存泄漏
@@ -888,5 +889,45 @@ void MainWindow::updateDateTime()
         .arg(currentDateTime.time().minute(), 2, 10, QLatin1Char('0'))
         .arg(currentDateTime.time().second(), 2, 10, QLatin1Char('0'));
     m_dateTimeLabel->setText(formattedDateTime);
+}
+
+void MainWindow::onTransactionTableDoubleClicked(const QModelIndex &index)
+{
+    if (index.isValid()) {
+        // 获取双击行的行索引
+        int row = index.row();
+        
+        // 直接从交易管理器获取所有交易记录，然后根据行索引获取交易ID
+        QList<Transaction> transactions = m_transactionManager->getAllTransactions();
+        if (row >= 0 && row < transactions.size()) {
+            int id = transactions[row].id;
+
+            // 调用编辑交易记录方法
+            Transaction transaction = m_transactionManager->getTransactionById(id);
+            TransactionDialog dialog(true, id, this);  // 使用编辑模式
+            dialog.setStockManager(m_stockManager);
+            dialog.setTransactionManager(m_transactionManager);
+            dialog.setTransactionInfo(transaction);
+
+            if (dialog.exec() == QDialog::Accepted) {
+                // 将TransactionInfo转换为Transaction
+                TransactionInfo info = dialog.getTransactionInfo();
+                Transaction updatedTransaction;
+                updatedTransaction.id = info.id;
+                updatedTransaction.stockId = info.stockId;
+                updatedTransaction.transactionType = info.tradeType;
+                updatedTransaction.transactionDate = info.tradeDate;
+                updatedTransaction.price = info.price;
+                updatedTransaction.quantity = info.quantity;
+                updatedTransaction.fee = info.fee;
+                updatedTransaction.totalAmount = info.price * info.quantity;
+                updatedTransaction.notes = info.notes;
+                updatedTransaction.reason = info.reason;
+                updatedTransaction.reflection = info.reflection;
+
+                m_transactionManager->updateTransaction(id, updatedTransaction);
+            }
+        }
+    }
 }
 

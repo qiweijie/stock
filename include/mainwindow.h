@@ -99,6 +99,9 @@ private slots:
     // 状态栏更新槽函数
     void updateDateTime();
 
+    // 交易记录表格双击事件处理
+    void onTransactionTableDoubleClicked(const QModelIndex &index);
+
     // 统计图表更新
     // void updateStatisticsChart(); // 已移除
 
