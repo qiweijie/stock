@@ -417,15 +417,16 @@ void MainWindow::loadTransactionData()
     // 从交易管理器获取所有交易记录
     QList<Transaction> transactions = m_transactionManager->getAllTransactions();
 
-    // 创建标准项目模型，包含持仓股数列
-    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 11, this);
-    model->setHorizontalHeaderLabels({"股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "持仓股数", "交易理由", "交易反思"});
+    // 创建标准项目模型，包含ID列和持仓股数列
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 12, this);
+    model->setHorizontalHeaderLabels({"ID", "股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "持仓股数", "交易理由", "交易反思"});
 
     // 填充数据
     for (int row = 0; row < transactions.size(); ++row) {
         const Transaction &t = transactions[row];
-        model->setItem(row, 0, new QStandardItem(t.stockCode));
-        model->setItem(row, 1, new QStandardItem(t.stockName));
+        model->setItem(row, 0, new QStandardItem(QString::number(t.id)));
+        model->setItem(row, 1, new QStandardItem(t.stockCode));
+        model->setItem(row, 2, new QStandardItem(t.stockName));
         model->setItem(row, 3, new QStandardItem(t.transactionType));
         // 确保交易日期正确格式化显示，无毫秒，空格分隔
         QDateTime dateTime = t.transactionDate;
@@ -526,7 +527,7 @@ void MainWindow::onSearchTransaction()
         model->setItem(row, 0, new QStandardItem(QString::number(t.id)));
         model->setItem(row, 1, new QStandardItem(t.stockCode));
         model->setItem(row, 2, new QStandardItem(t.stockName));
-        model->setItem(row, 2, new QStandardItem(t.transactionType));
+        model->setItem(row, 3, new QStandardItem(t.transactionType));
         // 确保交易日期正确格式化显示，无毫秒，空格分隔
         QDateTime dateTime = t.transactionDate;
         // 移除毫秒信息
@@ -537,14 +538,14 @@ void MainWindow::onSearchTransaction()
             .arg(dateTime.date().month(), 2, 10, QLatin1Char('0'))
             .arg(dateTime.date().day(), 2, 10, QLatin1Char('0'))
             .arg(dateTime.time().hour(), 2, 10, QLatin1Char('0'));
-        model->setItem(row, 3, new QStandardItem(formattedDate));
-        model->setItem(row, 4, new QStandardItem(QString::number(t.price, 'f', 2)));
-        model->setItem(row, 5, new QStandardItem(QString::number(t.quantity)));
-        model->setItem(row, 6, new QStandardItem(QString::number(t.fee, 'f', 2)));
-        model->setItem(row, 7, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
-        model->setItem(row, 8, new QStandardItem(QString::number(t.position)));
-        model->setItem(row, 9, new QStandardItem(t.reason));
-        model->setItem(row, 10, new QStandardItem(t.reflection));
+        model->setItem(row, 4, new QStandardItem(formattedDate));
+        model->setItem(row, 5, new QStandardItem(QString::number(t.price, 'f', 2)));
+        model->setItem(row, 6, new QStandardItem(QString::number(t.quantity)));
+        model->setItem(row, 7, new QStandardItem(QString::number(t.fee, 'f', 2)));
+        model->setItem(row, 8, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
+        model->setItem(row, 9, new QStandardItem(QString::number(t.position)));
+        model->setItem(row, 10, new QStandardItem(t.reason));
+        model->setItem(row, 11, new QStandardItem(t.reflection));
     }
 
     // 先断开旧模型的连接，避免内存泄漏
@@ -685,7 +686,15 @@ void MainWindow::onNewTransaction()
         
         // position字段将在addTransaction方法中计算，这里不需要设置
 
-        m_transactionManager->addTransaction(transaction);
+        QString errorMessage;
+        bool success = m_transactionManager->addTransaction(transaction, errorMessage);
+        if (success) {
+            // 刷新交易列表
+            loadTransactionData();
+        } else {
+            // 显示错误消息
+            QMessageBox::warning(this, "添加交易失败", errorMessage);
+        }
     }
 }
 
@@ -698,7 +707,24 @@ void MainWindow::onEditTransaction()
     }
 
     int row = indexes.first().row();
-    int id = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 0)).toInt();
+    int id = -1;
+    
+    // 尝试通过交易管理器获取交易记录，避免从表格模型获取ID的问题
+    QList<Transaction> transactions = m_transactionManager->getAllTransactions();
+    
+    if (row >= 0 && row < transactions.size()) {
+        // 直接从交易管理器获取的交易记录中获取ID
+        id = transactions[row].id;
+    } else {
+        // 备用方案：从表格模型获取
+        id = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 0)).toInt();
+    }
+    
+    // 添加验证，确保ID有效
+    if (id <= 0) {
+        QMessageBox::warning(this, "编辑失败", "无法获取有效的交易记录ID");
+        return;
+    }
 
     Transaction transaction = m_transactionManager->getTransactionById(id);
     TransactionDialog dialog(true, id, this);  // 使用编辑模式
@@ -740,9 +766,18 @@ void MainWindow::onDeleteTransaction()
     int id = -1;
     QString stockName;
     
-    // 从表格模型获取ID和股票名称
-    id = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 0)).toInt();
-    stockName = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 2)).toString();
+    // 尝试通过交易管理器获取交易记录，避免从表格模型获取ID的问题
+    QList<Transaction> transactions = m_transactionManager->getAllTransactions();
+    
+    if (row >= 0 && row < transactions.size()) {
+        // 直接从交易管理器获取的交易记录中获取ID和股票名称
+        id = transactions[row].id;
+        stockName = transactions[row].stockName;
+    } else {
+        // 备用方案：从表格模型获取
+        id = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 0)).toInt();
+        stockName = ui->transactionTableView->model()->data(ui->transactionTableView->model()->index(row, 2)).toString();
+    }
     
     // 添加验证，确保ID有效
     if (id <= 0) {

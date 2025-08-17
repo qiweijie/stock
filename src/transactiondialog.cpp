@@ -309,9 +309,9 @@ void TransactionDialog::on_okButton_clicked()
         return; // 验证失败，不关闭窗口
     }
 
-    // 如果是卖出交易，检查持仓数量
+    // 如果是卖出交易，检查持仓数量（仅在非编辑模式下检查）
     QString tradeType = ui->tradeTypeComboBox->currentText();
-    if (tradeType == "卖出" && m_transactionManager) {
+    if (tradeType == "卖出" && m_transactionManager && !m_isEditMode) {
         int quantity = ui->quantityLineEdit->text().toInt();
         int stockId = m_currentStockId;
 

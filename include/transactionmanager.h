@@ -36,7 +36,7 @@ public:
     ~TransactionManager();
 
     // 添加交易记录
-    bool addTransaction(const Transaction &transaction);
+    bool addTransaction(const Transaction &transaction, QString &errorMessage);
 
     // 检查卖出数量是否超过持仓数量
     bool checkSellQuantity(int stockId, int quantity);

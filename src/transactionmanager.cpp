@@ -50,7 +50,7 @@ bool TransactionManager::checkSellQuantity(int stockId, int quantity)
     return true;
 }
 
-bool TransactionManager::addTransaction(const Transaction &transaction)
+bool TransactionManager::addTransaction(const Transaction &transaction, QString &errorMessage)
 {
     // 记录交易开始信息，包含股票代码和名称
     QString stockInfo = QString("股票ID=%1").arg(transaction.stockId);
@@ -64,6 +64,7 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
     
     if (!m_dbManager || !m_dbManager->isDatabaseOpen()) {
         qWarning() << "添加交易记录失败: 数据库未连接";
+        errorMessage = "添加交易记录失败: 数据库未连接";
         return false;
     }
 
@@ -104,6 +105,7 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
         if (transaction.quantity > holdingQuantity) {
             qWarning() << "卖出数量超过持仓数量: " << transaction.quantity << " > " << holdingQuantity;
             qWarning() << "  交易详情: 股票ID=" << transaction.stockId << ", 交易日期=" << transaction.transactionDate.toString("yyyy-MM-dd HH:mm:ss");
+            errorMessage = QString("卖出数量超过持仓数量！当前持仓: %1, 卖出数量: %2").arg(holdingQuantity).arg(transaction.quantity);
             return false;
         }
         qDebug() << "卖出交易检查通过: 当前持仓=" << holdingQuantity << ", 卖出数量=" << transaction.quantity;
@@ -170,6 +172,7 @@ bool TransactionManager::addTransaction(const Transaction &transaction)
             qWarning() << "当前SQL语句: INSERT INTO `transaction` (stock_id, trade_type, trade_date, price, quantity, fee, total_amount, position, user_id, notes, reason, reflection) VALUES (:stockId, :type, :date, :price, :quantity, :fee, :totalAmount, :position, :userId, :notes, :reason, :reflection)";
             qWarning() << "绑定的参数数量: 12";
         }
+        errorMessage = "添加交易记录失败: " + errorMsg;
         return false;
     }
     qDebug() << "交易记录添加成功，生成ID: " << query.lastInsertId().toInt();
