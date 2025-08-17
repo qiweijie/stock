@@ -18,6 +18,7 @@ struct Transaction {
     int quantity;
     double fee;
     double totalAmount;
+    int position;           // 持仓股数
     QString notes;
     QString reason;         // 交易理由（30字内）
     QString reflection;     // 交易反思（50字内）
@@ -78,6 +79,9 @@ private:
 
     // 将查询结果转换为Transaction结构体
     Transaction mapQueryToTransaction(const QSqlQuery &query);
+    
+    // 重新计算特定股票的所有交易记录的持仓股数
+    void recalculateStockPositions(int stockId);
 
 signals:
     // 交易记录变化信号

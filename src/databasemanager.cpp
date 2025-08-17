@@ -101,6 +101,7 @@ bool DatabaseManager::createTables()
                               ");";
 
     // 创建交易记录表
+    // 添加position字段用于记录持仓股数
     QString createTransactionTable = "CREATE TABLE IF NOT EXISTS `transaction` ("
                                       "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                                       "stock_id INTEGER NOT NULL, "
@@ -110,6 +111,7 @@ bool DatabaseManager::createTables()
                                       "quantity INTEGER NOT NULL, "
                                       "fee REAL DEFAULT 0, "
                                       "total_amount REAL NOT NULL, "
+                                      "position INTEGER DEFAULT 0, "
                                       "user_id INTEGER DEFAULT 1, "
                                       "notes TEXT DEFAULT '', "
                                       "reason TEXT DEFAULT '', "
@@ -149,22 +151,36 @@ bool DatabaseManager::createTables()
         return false;
     }
 
-    // 检查是否有默认用户，如果没有则创建
+    // 数据库迁移: 为transaction表添加position字段(如果不存在)
     QSqlQuery query(m_database);
-    query.exec("SELECT COUNT(*) FROM user");
-    if (query.next() && query.value(0).toInt() == 0) {
+    query.exec("SELECT sql FROM sqlite_master WHERE type='table' AND name='transaction'");
+    if (query.next()) {
+        QString createStmt = query.value(0).toString();
+        if (!createStmt.contains("position")) {
+            qDebug() << "Adding position column to transaction table";
+            if (!executeQuery("ALTER TABLE `transaction` ADD COLUMN position INTEGER DEFAULT 0")) {
+                qWarning() << "Failed to add position column to transaction table";
+                // 不阻止程序运行，但记录警告
+            }
+        }
+    }
+
+    // 检查是否有默认用户，如果没有则创建
+    QSqlQuery userQuery(m_database);
+    userQuery.exec("SELECT COUNT(*) FROM user");
+    if (userQuery.next() && userQuery.value(0).toInt() == 0) {
         // 创建默认用户 admin/admin
         QString passwordHash = QString(QCryptographicHash::hash("admin", QCryptographicHash::Sha256).toHex());
         QString createTime = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
 
-        query.prepare("INSERT INTO user (username, password, email, create_time) VALUES (?, ?, ?, ?)");
-        query.addBindValue("admin");
-        query.addBindValue(passwordHash);
-        query.addBindValue("admin@example.com");
-        query.addBindValue(createTime);
+        userQuery.prepare("INSERT INTO user (username, password, email, create_time) VALUES (?, ?, ?, ?)");
+        userQuery.addBindValue("admin");
+        userQuery.addBindValue(passwordHash);
+        userQuery.addBindValue("admin@example.com");
+        userQuery.addBindValue(createTime);
 
-        if (!query.exec()) {
-            qCritical() << "无法创建默认用户:" << query.lastError().text();
+        if (!userQuery.exec()) {
+            qCritical() << "无法创建默认用户:" << userQuery.lastError().text();
             return false;
         }
     }

@@ -417,11 +417,11 @@ void MainWindow::loadTransactionData()
     // 从交易管理器获取所有交易记录
     QList<Transaction> transactions = m_transactionManager->getAllTransactions();
 
-    // 创建标准项目模型，不包含ID列
-    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 10, this);
-    model->setHorizontalHeaderLabels({"股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
+    // 创建标准项目模型，包含持仓股数列
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 11, this);
+    model->setHorizontalHeaderLabels({"股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "持仓股数", "交易理由", "交易反思"});
 
-    // 填充数据，不显示ID列
+    // 填充数据
     for (int row = 0; row < transactions.size(); ++row) {
         const Transaction &t = transactions[row];
         model->setItem(row, 0, new QStandardItem(t.stockCode));
@@ -442,8 +442,9 @@ void MainWindow::loadTransactionData()
         model->setItem(row, 5, new QStandardItem(QString::number(t.quantity)));
         model->setItem(row, 6, new QStandardItem(QString::number(t.fee, 'f', 2)));
         model->setItem(row, 7, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
-        model->setItem(row, 8, new QStandardItem(t.reason));
-        model->setItem(row, 9, new QStandardItem(t.reflection));
+        model->setItem(row, 8, new QStandardItem(QString::number(t.position)));
+        model->setItem(row, 9, new QStandardItem(t.reason));
+        model->setItem(row, 10, new QStandardItem(t.reflection));
     }
 
     // 先断开旧模型的连接，避免内存泄漏
@@ -457,12 +458,12 @@ void MainWindow::loadTransactionData()
     ui->transactionTableView->setTextElideMode(Qt::ElideNone);
     
     // 设置交易理由和交易反思列为固定宽度模式，并限制最大宽度
-    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(8, QHeaderView::Fixed);
     ui->transactionTableView->horizontalHeader()->setSectionResizeMode(9, QHeaderView::Fixed);
+    ui->transactionTableView->horizontalHeader()->setSectionResizeMode(10, QHeaderView::Fixed);
     
     // 为交易理由和交易反思列设置固定宽度（限制最大宽度），并启用自动换行
-    ui->transactionTableView->setColumnWidth(8, 200);  // 交易理由列，限制宽度为200px
-    ui->transactionTableView->setColumnWidth(9, 250); // 交易反思列，限制宽度为250px
+    ui->transactionTableView->setColumnWidth(9, 200);  // 交易理由列，限制宽度为200px
+    ui->transactionTableView->setColumnWidth(10, 250); // 交易反思列，限制宽度为250px
     
     // 设置表格单元格自动换行
     ui->transactionTableView->setWordWrap(true);
@@ -472,7 +473,7 @@ void MainWindow::loadTransactionData()
     
     // 对其他列设置为根据内容调整模式
     for (int i = 0; i < model->columnCount(); ++i) {
-        if (i != 8 && i != 9) {
+        if (i != 9 && i != 10) {
             ui->transactionTableView->horizontalHeader()->setSectionResizeMode(i, QHeaderView::ResizeToContents);
         }
     }
@@ -515,11 +516,11 @@ void MainWindow::onSearchTransaction()
         transactions = filteredTransactions;
     }
 
-    // 创建模型并设置表头，不包含ID列
-    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 10, this);
-    model->setHorizontalHeaderLabels({"股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "交易理由", "交易反思"});
+    // 创建模型并设置表头，包含持仓股数列
+    QStandardItemModel *model = new QStandardItemModel(transactions.size(), 11, this);
+    model->setHorizontalHeaderLabels({"股票代码", "股票名称", "交易类型", "交易日期", "价格", "数量", "手续费", "总金额", "持仓股数", "交易理由", "交易反思"});
 
-    // 填充数据，不显示ID列
+    // 填充数据
     for (int row = 0; row < transactions.size(); ++row) {
         const Transaction &t = transactions[row];
         model->setItem(row, 0, new QStandardItem(t.stockCode));
@@ -540,8 +541,9 @@ void MainWindow::onSearchTransaction()
         model->setItem(row, 5, new QStandardItem(QString::number(t.quantity)));
         model->setItem(row, 6, new QStandardItem(QString::number(t.fee, 'f', 2)));
         model->setItem(row, 7, new QStandardItem(QString::number(t.totalAmount, 'f', 2)));
-        model->setItem(row, 8, new QStandardItem(t.reason));
-        model->setItem(row, 9, new QStandardItem(t.reflection));
+        model->setItem(row, 8, new QStandardItem(QString::number(t.position)));
+        model->setItem(row, 9, new QStandardItem(t.reason));
+        model->setItem(row, 10, new QStandardItem(t.reflection));
     }
 
     // 先断开旧模型的连接，避免内存泄漏
@@ -679,6 +681,8 @@ void MainWindow::onNewTransaction()
         transaction.notes = info.notes;
         transaction.reason = info.reason;
         transaction.reflection = info.reflection;
+        
+        // position字段将在addTransaction方法中计算，这里不需要设置
 
         m_transactionManager->addTransaction(transaction);
     }
@@ -716,6 +720,8 @@ void MainWindow::onEditTransaction()
         updatedTransaction.notes = info.notes;
         updatedTransaction.reason = info.reason;
         updatedTransaction.reflection = info.reflection;
+        // 保留原始交易的position字段值，避免更新时丢失
+        updatedTransaction.position = transaction.position;
 
         m_transactionManager->updateTransaction(id, updatedTransaction);
     }
